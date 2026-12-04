@@ -1,0 +1,133 @@
+{
+ "defaults": {
+  "size": "1088x1360",
+  "quality": "high",
+  "reference": "brand/goat.png"
+ },
+ "templates": {
+  "night": "PURPOSE: Facebook feed post, 4:5 portrait, announcing {program} at Goat Lips Chew & Brewhouse, a neighborhood brewpub in Pensacola, Florida.\n\nREFERENCE: One image is attached: the brand mascot, a gray cartoon goat waiter.\n\nSUBJECT: The mascot goat {pose}. He is the same character as the mascot reference: gray fur, long ringed brown horns, red collar with a gold bell, thick-outline cartoon style, full color.\n\nBRAND STYLE: Rustic and a little scrappy, like a real pub chalkboard. A black chalkboard fills the frame inside a rough, dark weathered-wood border. Chalk doodles of {doodles} sit around the edges. A string of warm lights hangs across the top.\n\nTYPE: A torn strip of cream parchment across the upper third carries the headline {headline} in hand-brushed charcoal capitals, with a red brush stroke over a gold brush stroke underneath. Below it, in white chalk hand lettering: {when}. {notes} All text verbatim, each line once, no extra characters, no other words.\n\nLOGO SPACE: Keep a band across the bottom of the chalkboard completely empty: plain bare slate, the full width of the board and about a tenth of the image height, with no drawing, doodle, box, outline or lettering in it. A logo is added there afterward. Do not draw any logo, brand name or sign.\n\nPALETTE: Goat red #D11B1B, beer gold #F4B223, cream #F5EDD9, charcoal #2E2E2E, chalk white{extra_palette}.\n\nAVOID: real people, extra text, slogans, a glossy nightclub look, a concert stage, neon signs{extra_avoid}.",
+  "holiday": "PURPOSE: Facebook feed post, 4:5 portrait: {program} from Goat Lips Chew & Brewhouse, a neighborhood brewpub in Pensacola, Florida.\n\nREFERENCE: One image is attached: the brand mascot, a gray cartoon goat waiter.\n\nSUBJECT: The mascot goat {pose}. He is the same character as the mascot reference: gray fur, long ringed brown horns, red collar with a gold bell, thick-outline cartoon style, full color.\n\nBRAND STYLE: Rustic and a little scrappy. A sheet of cream parchment with torn edges lies on dark weathered wood planks. An amber pendant lamp glows in the top right corner. {doodles}\n\nTYPE: Across the upper half of the parchment, the headline {headline} in large hand-brushed charcoal capitals, with a red brush stroke over a gold brush stroke beneath it. {notes} All text verbatim, each line once, no extra characters, no other words.\n\nLOGO SPACE: Keep a band across the bottom of the parchment completely empty: plain parchment, most of its width and about a tenth of the image height, with no drawing, box, outline or lettering in it. A logo is added there afterward. Do not draw any logo, brand name or sign.\n\nPALETTE: Goat red #D11B1B, beer gold #F4B223, amber #C67A11, cream #F5EDD9, charcoal #2E2E2E{extra_palette}.\n\nAVOID: real people, extra text, slogans, snow scenes, glossy 3D rendering{extra_avoid}."
+ },
+ "posters": [
+  {
+   "id": "NYE",
+   "template": "night",
+   "program": "the New Year's Eve party",
+   "pose": "in a gold paper party hat, singing into a vintage chrome microphone on a stand and raising a champagne flute in his other hoof",
+   "doodles": "stars, firework bursts, confetti and music notes in white and gold chalk",
+   "headline": "\"NEW YEAR'S EVE\" (with the apostrophe)",
+   "when": "\"KARAOKE ALL NIGHT\", and under it, smaller, in gold chalk: \"TILL MIDNIGHT\"",
+   "notes": "Near the goat, two small white chalk notes: \"free breakfast\" and \"champagne toast\".",
+   "extra_palette": "",
+   "extra_avoid": ""
+  },
+  {
+   "id": "N1",
+   "template": "night",
+   "program": "the Monday open mic night",
+   "pose": "strumming an acoustic guitar (six strings) and singing into a vintage chrome microphone on a stand, one hoof tapping",
+   "doodles": "music notes, stars and a sign-up clipboard",
+   "headline": "\"OPEN MIC NIGHT\"",
+   "when": "\"MONDAYS 6–9 PM\"",
+   "notes": "Near the goat, a small white chalk note: \"sign the list and play\".",
+   "extra_palette": "",
+   "extra_avoid": ""
+  },
+  {
+   "id": "N2",
+   "template": "night",
+   "program": "the Wednesday blues night",
+   "pose": "in a small dark pork-pie hat, eyes shut, bending a note on a hollow-body electric guitar (six strings)",
+   "doodles": "music notes, stars and a small guitar amp",
+   "headline": "\"BLUES NIGHT\"",
+   "when": "\"WEDNESDAYS 7 PM\"",
+   "notes": "Near the goat, a small white chalk note on two lines: \"with Rocky Denney\" then \"& The Brotherhood\" (Denney is spelled D-e-n-n-e-y).",
+   "extra_palette": "",
+   "extra_avoid": ""
+  },
+  {
+   "id": "N3",
+   "template": "night",
+   "program": "the Thursday open mic",
+   "pose": "grinning and holding a vintage chrome microphone out toward the viewer, inviting them up, his other arm waving them in",
+   "doodles": "a guitar, a ukulele, a harmonica, music notes and stars",
+   "headline": "\"OPEN MIC\"",
+   "when": "\"THURSDAYS 7 PM\"",
+   "notes": "Near the goat, a small white chalk note: \"the biggest in Pensacola\".",
+   "extra_palette": "",
+   "extra_avoid": ""
+  },
+  {
+   "id": "N4",
+   "template": "night",
+   "program": "the Friday acoustic dinner music",
+   "pose": "sitting on a wooden stool, smiling, playing a mellow tune on an acoustic guitar (six strings), with a frothy beer mug on a small round table beside him",
+   "doodles": "music notes, hearts and a fork and knife",
+   "headline": "on two lines, \"MIKE BOCCIA\" then \"& FRIENDS\" (Boccia is spelled B-O-C-C-I-A),",
+   "when": "\"FRIDAYS 7 PM\"",
+   "notes": "Near the goat, a small white chalk note: \"acoustic classics\".",
+   "extra_palette": "",
+   "extra_avoid": ""
+  },
+  {
+   "id": "N5",
+   "template": "night",
+   "program": "the Friday poker night",
+   "pose": "with a sly grin, fanning out a hand of playing cards in one hoof, a tall stack of poker chips beside him on a small green felt table",
+   "doodles": "a spade, a heart, a diamond, a club and a few stars",
+   "headline": "on two lines, \"HIGH STAX\" then \"POKER NIGHT\" (Stax is spelled S-T-A-X),",
+   "when": "\"FRIDAYS 7 PM\"",
+   "notes": "Near the goat, a small white chalk note: \"shuffle up and deal\".",
+   "extra_palette": ", felt green for the table only",
+   "extra_avoid": ", money or cash, a glossy casino look"
+  },
+  {
+   "id": "N6",
+   "template": "night",
+   "program": "the Saturday-morning ukulele club",
+   "pose": "strumming a small soprano ukulele (four strings, four tuning pegs), mid-song, one hoof tapping",
+   "doodles": "music notes, a sun, hearts and a little ukulele",
+   "headline": "\"UKULELE CLUB\"",
+   "when": "\"SATURDAYS 11 AM\"",
+   "notes": "Near the goat, a small white chalk note: \"good-morning music\".",
+   "extra_palette": "",
+   "extra_avoid": ""
+  },
+  {
+   "id": "N7",
+   "template": "night",
+   "program": "the Sunday program Afternoon Delight",
+   "pose": "leaning back in a wooden chair with his hooves up on a stool, eyes closed with a content smile, tapping one hoof to the music, a frothy beer mug in his hand",
+   "doodles": "a sun, music notes and hearts",
+   "headline": "\"AFTERNOON DELIGHT\"",
+   "when": "\"SUNDAYS 11 AM–1 PM\"",
+   "notes": "Near the goat, a small white chalk note: \"ease into your Sunday\".",
+   "extra_palette": "",
+   "extra_avoid": ""
+  },
+  {
+   "id": "N8",
+   "template": "night",
+   "program": "the Sunday open mic",
+   "pose": "playing a harmonica with his eyes shut, an acoustic guitar (six strings) leaning on a stool beside him",
+   "doodles": "music notes, stars and a setting sun",
+   "headline": "\"SUNDAY OPEN MIC\"",
+   "when": "\"3–9 PM\"",
+   "notes": "Near the goat, a small white chalk note: \"six hours of open stage\".",
+   "extra_palette": "",
+   "extra_avoid": ""
+  },
+  {
+   "id": "NY",
+   "template": "holiday",
+   "program": "a New Year greeting",
+   "pose": "in a gold paper party hat, blowing a party horn and tossing confetti, a frothy beer mug in his other hoof",
+   "doodles": "A string of warm lights and a few gold streamers run along the top edge.",
+   "headline": "\"HAPPY NEW YEAR\"",
+   "when": "",
+   "notes": "Under that, smaller, in casual hand lettering: \"from the Goat\".",
+   "extra_palette": ", gold confetti",
+   "extra_avoid": ""
+  }
+ ]
+}
