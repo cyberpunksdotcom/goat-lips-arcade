@@ -92,3 +92,10 @@ nothing invented. Then a contact sheet for Brad.
 - Yesterday's exports and session notes were waiting to be copied to the project folder on Brad's Mac
   (`Downloads/Goat Lips Sizzle Reel/`); check `catalog/SESSION_NOTES.md` there for the full history.
 - Instagram and TikTok are not linked in Metricool yet, only Facebook.
+
+## Update, Dec 5, 2026
+
+- Brad OK'd the ElevenLabs connector for images ("you can use elevenlabs if that has to be the case"). It runs OpenAI's image model and works in any chat. The OpenAI key is still not stored on the cloud environment; the one-time fix is a network secret for api.openai.com (see `gen_openai.py`).
+- Band posters: the art leaves a blank that belongs to the design, and the real logo and date are printed into it. `python3 tools/finish_sign.py IN.png OUT.jpg --date "SAT DEC 5"` does it for posters with a blank sign. `tools/print_logo.py` has the building blocks; `tools/animate_sprite.py` puts an animated character into a finished poster.
+- What Brad wants from a poster: an idea with substance over a stock scene, real colour, and a logo that looks printed with the rest.
+- Prompts for the TropX rounds: `notes/tropx_prompts_2026-12-05.md`. Session notes: `notes/2026-12-05_tropx_band_poster.md`.
