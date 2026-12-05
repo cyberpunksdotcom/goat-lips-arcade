@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Generate Goat Lips posters with OpenAI's Images API.
 
-The key is read from the OPENAI_API_KEY environment variable. It is never printed, logged or written to a file.
+The key never passes through this script's output or any file. Two ways it can reach OpenAI:
+  1. Network secret (preferred): the key is stored once on the cloud environment for the host
+     api.openai.com. The agent proxy adds the Authorization header after a request leaves this
+     machine, so the session never holds the key. Nothing to set here.
+  2. OPENAI_API_KEY environment variable, if one is set on the environment.
 Check the current Images API reference before the first paid call: model names and parameters change.
 
   python3 gen_openai.py models                  list the image models this key can use
@@ -17,14 +21,17 @@ API = 'https://api.openai.com/v1'
 SPEC = json.load(open(os.path.join(ROOT, 'formats.json'), encoding='utf-8'))
 
 def key():
-    k = os.environ.get('OPENAI_API_KEY', '').strip()
-    if not k:
-        sys.exit('OPENAI_API_KEY is not set in this session. Environment variables load when a session starts.')
-    return k
+    """Key from the environment, or '' when the environment keeps it as a network secret."""
+    return os.environ.get('OPENAI_API_KEY', '').strip()
+
+NO_KEY = ('OpenAI answered 401 and this session has no key of its own. Store the key once on the cloud '
+          'environment as a network secret for api.openai.com (header Authorization, prefix Bearer), '
+          'or set OPENAI_API_KEY in its environment variables, then run this again.')
 
 def call(path, fields=None, files=None, timeout=600):
     """POST multipart when fields are given, else GET. Returns parsed JSON; raises with the API's own message on failure."""
-    headers = {'Authorization': 'Bearer ' + key()}
+    k = key()
+    headers = {'Authorization': 'Bearer ' + k} if k else {}
     data = None
     if fields is not None:
         b = uuid.uuid4().hex; parts = []
@@ -43,6 +50,7 @@ def call(path, fields=None, files=None, timeout=600):
         body = e.read().decode('utf-8', 'replace')
         try: msg = json.loads(body)['error']['message']
         except Exception: msg = body[:300]
+        if e.code == 401 and not k: sys.exit(NO_KEY)
         raise RuntimeError(f'HTTP {e.code}: {msg}') from None
 
 def image_models():
