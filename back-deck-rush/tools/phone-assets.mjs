@@ -44,6 +44,8 @@ export async function preparePhone(output) {
   }
   const extra = [
     '<link rel="preload" href="/assets/art/pub-menu.webp" as="image">',
+    ...['house', 'bay', 'pines', 'jam'].map(group =>
+      `<link rel="preload" href="/assets/art/guests-${group}.webp" as="image" fetchpriority="low">`),
     '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">',
     '<link rel="apple-touch-icon" sizes="180x180" href="/assets/goat-180.png">',
     '<meta name="mobile-web-app-capable" content="yes">',

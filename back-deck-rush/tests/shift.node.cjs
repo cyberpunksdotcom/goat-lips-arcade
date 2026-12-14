@@ -152,7 +152,7 @@ test('constructor validates level and initializes public properties for all 4 le
     assert.ok(active.length >= 1, `level ${spec.level} must begin with at least one active guest`);
     for (const g of active) {
       assert.ok(Number.isInteger(g.id) && g.id > 0);
-      assert.ok(Number.isInteger(g.guest) && g.guest >= 0 && g.guest <= 5);
+      assert.ok(Number.isInteger(g.guest) && GoatShift.guests[g.guest]);
       assert.ok(Array.isArray(g.items) && g.items.length >= 1 && g.items.length <= 3);
       assert.equal(new Set(g.items).size, g.items.length);
       for (const item of g.items) {
@@ -160,6 +160,35 @@ test('constructor validates level and initializes public properties for all 4 le
       }
       assert.ok(g.maxPatience > 0);
       assert.equal(g.patience, g.maxPatience);
+    }
+  }
+});
+
+test('all 24 regulars rotate without duplicates at the bar or quick returns between cycles', () => {
+  const cast = GoatShift.guests;
+  assert.equal(cast.length, 24);
+  assert.equal(new Set(cast).size, cast.length);
+  for (let level = 1; level <= 4; level++) {
+    for (let seed = 1; seed <= 12; seed++) {
+      const shift = new GoatShift(level, seed);
+      const arrivals = shift.slots.filter(Boolean).sort((a, b) => a.id - b.id).map(order => order.guest);
+      while (!shift.done && arrivals.length < 3 * cast.length && shift.elapsed < 150) {
+        const seat = shift.slots.find(Boolean);
+        if (seat) shift.pick(seat.items[0]);
+        for (const event of shift.tick(.22)) {
+          if (event.type !== 'arrive') continue;
+          assert.ok(cast[event.guest]);
+          assert.ok(!arrivals.slice(-6).includes(event.guest));
+          arrivals.push(event.guest);
+        }
+        const active = shift.slots.filter(Boolean).map(order => order.guest);
+        assert.equal(new Set(active).size, active.length);
+      }
+      assert.ok(arrivals.length >= cast.length);
+      for (let i = 0; i < arrivals.length; i += cast.length) {
+        const cycle = arrivals.slice(i, i + cast.length);
+        assert.equal(new Set(cycle).size, cycle.length);
+      }
     }
   }
 });
@@ -593,17 +622,11 @@ test('menu rotates all twelve choices, holds outstanding requests and shuffles o
   const seen = new Set();
   for (let level = 1; level <= 4; level++) {
     const game = new GoatShift(level, 20711);
-    const withoutManual = new GoatShift(level, 20711);
     const open = new Map();
     let partial = 0, completed = 0;
     for (let turn = 0; turn < 400 && !game.done; turn++) {
-      const before = [...game.tiles];
-      game.shuffle();
-      assert.ok(game.tiles.every((item, i) => item !== before[i]));
       assert.deepEqual(game.tiles.slice().sort(), [0,1,2,3,4].slice(0, game.menuSize));
       assert.equal(new Set(game.menu).size, game.menuSize);
-      assert.deepEqual(game.slots, withoutManual.slots);
-      assert.deepEqual(game.menu, withoutManual.menu);
       for (const guest of game.slots.filter(Boolean)) {
         const request = guest.order.map(id => game.menu[id]);
         if (!open.has(guest.id)) open.set(guest.id, request);
@@ -615,7 +638,6 @@ test('menu rotates all twelve choices, holds outstanding requests and shuffles o
         const normal = [...game.tiles], menu = [...game.menu];
         const item = guest.items[0];
         const events = game.pick(item);
-        assert.deepEqual(events, withoutManual.pick(item));
         if (events.some(e => e.type === 'serve')) {
           assert.ok(normal.every((value, index) => game.tiles[index] !== value));
           completed++;
@@ -625,8 +647,9 @@ test('menu rotates all twelve choices, holds outstanding requests and shuffles o
           partial++;
         }
       }
-      assert.deepEqual(game.tick(.62), withoutManual.tick(.62));
-      assert.equal(game.tips, withoutManual.tips);
+      const positions = [...game.tiles];
+      game.tick(.62);
+      assert.deepEqual(game.tiles, positions);
     }
     assert.ok(partial > 0 && completed > 10);
   }
@@ -634,7 +657,7 @@ test('menu rotates all twelve choices, holds outstanding requests and shuffles o
     'Cream Ale','Coffee Stout','Amber Ale','Domestic Beer','Pretzel','Chips & Queso','House Burger','Pot Roast Plate']));
 });
 
-test('two pending beer requests survive a serve and a jar shuffle, then the beer changes', () => {
+test('two pending beer requests keep their beer until the second is served', () => {
   const game = new GoatShift(3, 74);
   const beer = game.menu[1];
   game.slots = [
@@ -643,7 +666,6 @@ test('two pending beer requests survive a serve and a jar shuffle, then the beer
     null
   ];
   game.pick(1);
-  game.shuffle();
   assert.equal(game.menu[1], beer);
   assert.equal(game.slots[0], null);
   assert.deepEqual(game.slots[1].items, [1]);

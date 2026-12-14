@@ -2,7 +2,15 @@
   'use strict';
 
   var SLOT_COUNT = 3;
-  var GUEST_COUNT = 6;
+  // Each group is one portrait sheet, in column order. The first six
+  // keep their original IDs for old recordings.
+  var GUESTS = Object.freeze([
+    'Pelican', 'Fox', 'Gator', 'Raccoon', 'Black cat', 'Hound',
+    'Manatee', 'Blue heron', 'Sea turtle', 'River otter', 'Crawfish', 'Redfish',
+    'Opossum', 'Barred owl', 'Black bear', 'Squirrel', 'Armadillo', 'Tree frog',
+    'Rabbit', 'Rooster', 'Highland cow', 'Skunk', 'Blue jay', 'Pig'
+  ]);
+  var GUEST_IDS = GUESTS.map((_, id) => id);
   var RUSH_DURATION = 8;
   var RUSH_GUESTS_REQUIRED = 5;
   var ENCORE_MAX_MISSED = 3;
@@ -97,6 +105,8 @@
   }
 
   class GoatShift {
+    static get guests() { return GUESTS; }
+
     constructor(level, seed, rulesVersion = 2) {
       var lvl = Number(level);
       if (!Number.isInteger(lvl) || !Object.prototype.hasOwnProperty.call(LEVEL_CONFIGS, lvl)) {
@@ -139,7 +149,8 @@
       this._choices = this.tiles.map(() => []);
       this.tiles.forEach(item => this._rotateItem(item));
       this._nextId = 1;
-      this._lastGuest = -1;
+      this._guestBag = [];
+      this._recentGuests = [];
       this._spawnedCount = 0;
       this._slotInitialCounts = [0, 0, 0];
       this._mistakeHeat = 0;
@@ -157,8 +168,7 @@
       return min + this._rng() * (max - min);
     }
 
-    shuffle() {
-      if (this.done) return;
+    _shuffleTiles() {
       // Sattolo's shuffle moves every tile, even with just three choices.
       for (var i = this.tiles.length - 1; i > 0; i--) {
         var j = Math.floor(this._layoutRng() * i);
@@ -347,25 +357,21 @@
     }
 
     _pickGuestType() {
-      var used = {};
-      for (var i = 0; i < SLOT_COUNT; i++) {
-        if (this.slots[i] !== null) {
-          used[this.slots[i].guest] = true;
-        }
+      // Let the whole cast visit before repeating. Even across a refill,
+      // hold back the last six arrivals and anyone still at the counter.
+      const available = id => !this._recentGuests.includes(id) &&
+        !this.slots.some(seat => seat && seat.guest === id);
+      let candidates = this._guestBag.filter(available);
+      if (!candidates.length) {
+        this._guestBag = GUEST_IDS.slice();
+        candidates = this._guestBag.filter(available);
       }
-      var candidates = [];
-      for (var g = 0; g < GUEST_COUNT; g++) {
-        if (!used[g] && g !== this._lastGuest) {
-          candidates.push(g);
-        }
-      }
-      if (candidates.length === 0) {
-        for (var g2 = 0; g2 < GUEST_COUNT; g2++) {
-          if (!used[g2]) candidates.push(g2);
-        }
-      }
-      var chosen = candidates[this._randInt(candidates.length)];
-      this._lastGuest = chosen;
+      // Still consume exactly one random draw. Changing the cast must
+      // never change orders, timing, or the score of a signed replay.
+      const chosen = candidates[this._randInt(candidates.length)];
+      this._guestBag.splice(this._guestBag.indexOf(chosen), 1);
+      this._recentGuests.push(chosen);
+      if (this._recentGuests.length > 6) this._recentGuests.shift();
       return chosen;
     }
 
@@ -675,7 +681,7 @@
         this._updateStars();
 
         this._clearSlot(bestSlot);
-        this.shuffle();
+        this._shuffleTiles();
 
         events.push({
           type: 'serve',

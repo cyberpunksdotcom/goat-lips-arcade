@@ -17,7 +17,12 @@
   const dishName = i => shift.menu[i]
   const dishButton = item => menu.querySelector(`[data-item="${item}"]`)
   const keyFor = item => shift.tiles.indexOf(item) + 1
-  const guests = ['Pelican', 'Fox', 'Gator', 'Raccoon', 'Black cat', 'Hound']
+  const guests = GoatShift.guests
+  const patienceHints = {
+    happy: 'Plenty of time.',
+    waiting: 'Getting impatient.',
+    angry: 'About to walk out.',
+  }
   const shifts = [
     { title: 'Open Mic', room: 'Covered deck', art: 'stage' },
     { title: 'Pub Jam', room: 'Pub room', art: 'pub' },
@@ -166,7 +171,7 @@
     dialog('help', 'Goat Lips • Pensacola', 'How to play', `
       <ol class="lessons">
         <li><span class="example">${food('Muffuletta')}</span><p><strong>Match the order.</strong> Tap the pictures or press 1–5. Serve items in any order. The guest with the least time gets first dibs.</p></li>
-        <li><span class="example"><span class="food jar-art"></span></span><p><strong>Watch the shuffle.</strong> Tiles move after each completed order. Tap the tip jar or press S to shuffle for free.</p></li>
+        <li><span class="example">${food('Pretzel')}</span><p><strong>Watch the tiles.</strong> They shuffle after each completed order. A frown and a red timer mean the guest is about to leave.</p></li>
         <li><span class="example">${icon('time')}</span><p><strong>Beat the clock.</strong> A wrong pick costs $3 and takes 1.5 seconds off the most urgent order. Repeated mistakes cost more.</p></li>
         <li><span class="example">${icon('double-note')}</span><p><strong>Get the band going.</strong> Serve five guests in a row without a mistake for eight seconds of double tips.</p></li>
         <li><span class="example">${icon('star')}</span><p><strong>Earn a star.</strong> Hit the tip goal to open the next shift. In Encore, keep going until three guests leave.</p></li>
@@ -442,8 +447,7 @@
       guests[guest.guest] + ' wants ' + guest.items.map(dishName).join(' and ')).join('. ')
   }
 
-  // Numbers belong to counter positions. Score replays use stable menu IDs,
-  // so an extra shuffle never changes the guests, their orders or the score.
+  // Numbers follow tile positions. Score replays use stable menu IDs.
   function renderMenu(shuffled = false) {
     const animate = shuffled && !motion.matches && !!menu.animate
     const previous = new Map()
@@ -463,9 +467,6 @@
       button.innerHTML = `<kbd>${index + 1}</kbd>${food(name)}<span class="dish-name">${name}</span>`
     })
     if (!animate) return
-    const jar = byId('tip-panel').querySelector('.jar')
-    jar.animate([{rotate:'0deg'}, {rotate:'-16deg'}, {rotate:'14deg'}, {rotate:'-7deg'}, {rotate:'0deg'}],
-      { duration: 270, easing: 'ease-out' })
     for (const button of menu.children) {
       const origin = previous.get(+button.dataset.item)
       button.getAnimations().forEach(animation => {
@@ -478,36 +479,41 @@
       ], { id: 'deal', duration: 165, easing: 'cubic-bezier(.2,.64,.3,1)' })
     }
   }
-  function shuffleMenu() {
-    if (!shift || shift.done || modal) return
-    shift.shuffle()
-    renderMenu(true)
-    renderSeats()
-    sound.fx('click')
-    announce('Tiles shuffled. ' + orderSummary())
+  // A departing portrait can finish walking behind the next guest. Move
+  // just the picture out of play, never the order bubble or its timer.
+  function walkOff(seat, event) {
+    if (motion.matches || seat.id !== event.id) return
+    const face = seat.portrait
+    face.style.setProperty('--direction', seat.side || seat.facing)
+    face.classList.add('walkoff', event.type === 'miss' ? 'stomp' : 'skip')
+    if (!seat.side) face.classList.add('from-center')
+    face.addEventListener('animationend', e => {
+      if (e.animationName === 'walk-away') face.remove()
+    })
+    face.addEventListener('animationcancel', () => face.remove(), { once: true })
+    seat.node.append(face)
   }
   function renderSeats() {
     for (let i = 0; i < 3; i++) {
       const order = shift.slots[i], seat = seats[i]
-      if (!order || seat.id !== order.id) {
-        const old = seat.node.firstElementChild
-        if (old) {
-          if (motion.matches || order) old.remove()
-          else {
-            old.classList.add('leaving')
-            old.setAttribute('aria-hidden', 'true')
-            setTimeout(() => old.remove(), 340)
-          }
-        }
+      if (seat.id !== order?.id) {
+        seat.current?.remove()
         seat.id = order?.id
         seat.items = ''
         if (!order) continue
         const guest = document.createElement('div')
         guest.className = 'guest'
-        guest.innerHTML = `<div class="bubble"><div class="order"></div>
+        // Face into the bar. The middle stool alternates each visit.
+        // Only the gator's original portrait looks to the left.
+        seat.facing = -seat.side || -seat.facing
+        const facing = guests[order.guest] === 'Gator' ? -seat.facing : seat.facing
+        guest.innerHTML = `<div class="bubble" role="img"><div class="order"></div>
           <div class="patience"><span></span></div></div>
-          <div class="portrait f${order.guest}" aria-hidden="true"></div>`
-        seat.node.replaceChildren(guest)
+          <div class="portrait" aria-hidden="true" data-sheet="${Math.floor(order.guest / 6)}"
+            style="--col:${order.guest % 6};--facing:${facing}"></div>`
+        seat.node.append(guest)
+        seat.current = guest
+        seat.portrait = guest.querySelector('.portrait')
         seat.bubble = guest.querySelector('.bubble')
         seat.order = guest.querySelector('.order')
         seat.gauge = guest.querySelector('.patience span')
@@ -537,8 +543,13 @@
     for (const [i, guest] of shift.slots.entries()) {
       if (!guest) continue
       const ratio = guest.patience / guest.maxPatience
-      seats[i].gauge.style.transform = 'scaleX(' + ratio.toFixed(3) + ')'
-      seats[i].bubble.classList.toggle('hurry', ratio <= .28)
+      const seat = seats[i]
+      seat.gauge.style.transform = 'scaleX(' + ratio.toFixed(3) + ')'
+      const mood = ratio <= .28 ? 'angry' : ratio <= .6 ? 'waiting' : 'happy'
+      if (seat.current.dataset.mood !== mood) {
+        seat.current.dataset.mood = mood
+        seat.bubble.setAttribute('aria-description', patienceHints[mood])
+      }
     }
     service.classList.toggle('cooldown', shift.cooldown > 0)
   }
@@ -577,12 +588,14 @@
         case 'serve':
           sound.fx('serve', event.streak)
           popup(seat.bubble, '+' + money(event.tip), 'tip', event.rush ? 'Double tips' : '')
+          walkOff(seat, event)
           renderMenu(true)
           break
         case 'miss':
           sound.fx('miss')
           // A late frame can include both arrival and departure of an unseen guest.
           if (seat.id === event.id) popup(seat.bubble, shift.duration ? 'Missed!' : '−1 life', 'wrong')
+          walkOff(seat, event)
           renderMenu()
           break
         case 'wrong':
@@ -663,9 +676,10 @@
       const seat = document.createElement('div')
       seat.className = 'seat'
       // Place the opening customer in the middle, regardless of the random seat ID.
-      seat.style.order = (slot - first + 4) % 3
+      const place = (slot - first + 4) % 3
+      seat.style.order = place
       customers.append(seat)
-      seats.push({ node: seat })
+      seats.push({ node: seat, side: place - 1, facing: shift.seed & 1 ? -1 : 1 })
     }
     menu.style.setProperty('--count', shift.menuSize)
     menu.innerHTML = shift.tiles.map((_, i) =>
@@ -737,7 +751,6 @@
   byId('log').addEventListener('click', () => handleAction('log'))
   byId('help').addEventListener('click', () => { sound.fx('click'); showHelp() })
   byId('pause-game').addEventListener('click', pause)
-  byId('tip-panel').addEventListener('click', shuffleMenu)
   byId('sound-toggle').addEventListener('click', () => { sound.unlock(); audioSwitch() })
   byId('fullscreen').addEventListener('click', fullScreen)
   menu.addEventListener('click', e => {
@@ -760,7 +773,7 @@
     if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return
     const key = e.key.toLowerCase()
     if (e.target.matches?.('input, select, textarea') && key !== 'escape' && key !== 'tab') return
-    if (e.repeat && (key === ' ' || key === 'enter' || /^[1-5mpfs]$/.test(key))) {
+    if (e.repeat && (key === ' ' || key === 'enter' || /^[1-5mpf]$/.test(key))) {
       e.preventDefault()
       return
     }
@@ -797,7 +810,6 @@
     }
     if (shift) {
       if (key === 'escape' || key === 'p') { e.preventDefault(); pause() }
-      else if (key === 's') { e.preventDefault(); shuffleMenu() }
       else if (/^[1-5]$/.test(key)) { e.preventDefault(); serve(shift.tiles[Number(key) - 1]) }
     } else if (key === 'enter' && !e.target.closest('button')) {
       e.preventDefault()

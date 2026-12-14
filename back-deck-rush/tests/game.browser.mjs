@@ -83,9 +83,92 @@ test('single HTML starts offline with no side files and serves the first order b
   assert.ok(await page.isVisible('#start'))
 })
 
-test('the tip jar and S redeal every tile and keep order pictures and keys in sync', async t => {
+test('the 24 portraits match their orders and load from all four sheets offline', async t => {
+  const page = await open(t, { file: bundle, virtual: true, touch: true, viewport: { width: 390, height: 844 } })
+  await tap(page, '#start')
+  const result = await page.evaluate(async () => {
+    const portraits = new Map(), art = new Set()
+    let middle = 0
+    for (let i = 0; i < 215 && portraits.size < 24; i++) {
+      const active = document.querySelector('.guest')
+      if (active) {
+        const face = active.querySelector('.portrait')
+        const id = +face.dataset.sheet * 6 + Number(face.style.getPropertyValue('--col'))
+        const css = getComputedStyle(face)
+        const name = active.querySelector('.bubble').getAttribute('aria-label').split(' wants ')[0]
+        if (name !== GoatShift.guests[id]) throw Error('Order does not match portrait ' + id)
+        const side = Number(active.parentNode.style.order) - 1
+        const facing = (css.scale.startsWith('-') ? -1 : 1) * (name === 'Gator' ? -1 : 1)
+        if (side && side === facing) throw Error('Guest turned away from the bar')
+        if (!side && !portraits.has(id)) {
+          if (facing === middle) throw Error('Middle seat did not alternate')
+          middle = facing
+        }
+        if (getComputedStyle(active.querySelector('.bubble')).scale !== 'none') throw Error('Mirrored text')
+        portraits.set(id, name)
+        if (!art.has(face.dataset.sheet)) {
+          const img = new Image()
+          img.src = css.backgroundImage.match(/^url\(["']?([^"')]+)["']?\)$/)[1]
+          await img.decode()
+          if (img.width * 5 !== img.height * 6 || !img.src.startsWith('data:image/webp')) throw Error('Bad guest sheet')
+          art.add(face.dataset.sheet)
+        }
+        document.querySelector('.dish[data-item="' + active.querySelector('.request').dataset.need + '"]').click()
+      }
+      window.elapse(200)
+    }
+    return [portraits.size, art.size, document.querySelectorAll('.walkoff').length]
+  })
+  assert.deepEqual(result, [24, 4, 0], 'reduced motion skips exits without losing the new cast')
+})
+
+test('patience changes individual faces and a departing guest leaves the seat playable', async t => {
+  const page = await open(t, { virtual: true, touch: true, viewport: { width: 390, height: 844 } })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  // Freeze only CSS exits so we can inspect either side of the painted turn.
+  await page.addStyleTag({content: '.walkoff { animation-play-state: paused !important; }'})
+  await tap(page, '#start')
+  await tap(page, '.suggest')
+  const exitFrame = (kind, time) => page.locator('.walkoff.' + kind).first().evaluate((el, ms) => {
+    el.getAnimations().forEach(anim => { anim.currentTime = ms })
+    const style = getComputedStyle(el)
+    return [style.backgroundPositionY, style.pointerEvents, el.getAttribute('aria-hidden')]
+  }, time)
+  assert.deepEqual(await exitFrame('skip', 250), ['75%', 'none', 'true'])
+  await advance(page, 1250)
+  const order = page.locator('.guest').first()
+  const label = await order.locator('.bubble').getAttribute('aria-label')
+  const original = page.locator('.guest').filter({has: page.locator('[aria-label="' + label + '"]')})
+  const face = () => original.evaluate(el => [el.dataset.mood, getComputedStyle(el.querySelector('.portrait')).backgroundPositionY])
+  assert.deepEqual(await face(), ['happy', '0%'])
+  await advance(page, 6000)
+  assert.deepEqual(await face(), ['waiting', '25%'])
+  await advance(page, 4000)
+  assert.deepEqual(await face(), ['angry', '50%'])
+  assert.equal(await page.locator('.guest[data-mood=happy]').count(), 1)
+  assert.equal(await page.locator('.guest[data-mood=waiting]').count(), 1)
+  await tap(page, '#tip-panel')
+  assert.deepEqual(await face(), ['angry', '50%'])
+  await advance(page, 4000)
+  assert.equal(await original.count(), 0)
+  assert.deepEqual(await exitFrame('stomp', 50), ['50%', 'none', 'true'])
+  assert.deepEqual(await exitFrame('stomp', 320), ['100%', 'none', 'true'])
+  assert.equal(await page.locator('.seat:has(.stomp) .guest[data-mood=happy]').count(), 1)
+  const urgent = page.locator('.guest[data-mood=angry] .request').first()
+  await tap(page, '.dish[data-item="' + await urgent.getAttribute('data-need') + '"]')
+  assert.equal(await page.locator('.guest[data-mood=angry]').count(), 0)
+  assert.equal(await page.locator('.walkoff.skip:not(.from-center)').evaluate(el => getComputedStyle(el).backgroundPositionY), '0%')
+  await page.evaluate(() => document.querySelectorAll('.walkoff').forEach(el => el.getAnimations().forEach(a => a.finish())))
+  await page.locator('.walkoff').first().waitFor({state:'detached'})
+})
+
+test('the tip jar is display only and only a completed order moves all the tiles', async t => {
   const page = await open(t,{virtual:true,touch:true,viewport:{width:390,height:844}})
+  await page.tap('#help')
+  assert.doesNotMatch(await page.innerText('#panel'), /tip jar|press S\b|shuffle for free/i)
+  await page.tap('.dismiss')
   await page.tap('#start')
+  assert.equal(await page.locator('#tip-panel:is(button,[tabindex],[title],[aria-keyshortcuts]), #tip-panel .jar .icon').count(), 0)
   const layout=async()=>page.evaluate(()=>{
     const buttons=[...document.querySelectorAll('.dish')]
     for (const request of document.querySelectorAll('.guest:not(.leaving) .request')) {
@@ -97,16 +180,23 @@ test('the tip jar and S redeal every tile and keep order pictures and keys in sy
     }
     return buttons.map(b=>b.dataset.item)
   })
-  let before = await layout()
-  for (const act of [()=>page.tap('#tip-panel'),()=>page.keyboard.press('s'),()=>page.tap('.suggest')]) {
-    await act()
-    const after=await layout()
-    assert.equal(after.length,3)
-    assert.ok(before.every((item,i)=>item!==after[i]))
-    assert.equal(await page.innerText('#clock'),'0:45')
-    assert.equal(await page.innerText('#tips'),await page.isVisible('.suggest')?'$0':'$7')
-    before=after
+  const verifyPassive = async () => {
+    const before = await layout()
+    await page.tap('#tip-panel .jar')
+    assert.deepEqual(await layout(), before)
+    await page.keyboard.press('s')
+    assert.deepEqual(await layout(), before)
+    return before
   }
+  const before = await verifyPassive()
+  assert.equal(await page.innerText('#tips'), '$0')
+  await page.tap('.suggest')
+  const after = await layout()
+  assert.equal(after.length, 3)
+  assert.ok(before.every((item,i) => item !== after[i]))
+  assert.equal(await page.innerText('#tips'), '$7')
+  await advance(page, 1800)
+  assert.deepEqual(await verifyPassive(), after)
 })
 
 test('keyboard, help, blur pause, wrong picks, recovery, restart, and timeout', async t => {

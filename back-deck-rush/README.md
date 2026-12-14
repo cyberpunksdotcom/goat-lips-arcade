@@ -25,14 +25,15 @@ Save a qualifying result with **Register your high score**. The public Top 10 is
 
 Tap a dish or press **1–5** to match a picture. The clock starts with your first correct choice. Finish any order in any sequence. If two guests want the same thing, the guest with less patience gets it first. Speed and streaks earn bigger tips. A miss starts at $3 and takes 1.5 seconds off the most urgent guest’s patience. Repeated misses cost more.
 
-The menu uses at most five tiles. After each complete order the tiles move. The numbered keys follow their new positions. The tip jar shuffles them again for free. Rotating sandwiches, drinks and plates stay in place as menu choices until all guests who requested them are served or leave.
+The menu uses at most five tiles. They shuffle automatically after each completed order. The numbered keys follow their new positions. Rotating sandwiches, drinks and plates stay in place as menu choices until all guests who requested them are served or leave.
+
+Meet 24 regulars across all four shifts. A raised eyebrow and an amber timer mean the guest is getting impatient. When the timer turns red, they’re about to walk out. Finish the order in time to send them off smiling. Reduced motion keeps the expressions and skips the walk-off animations.
 
 Serve five guests in a row without a wrong dish or a walkout for **eight seconds of double tips**. Finish a timed shift with at least one star to unlock the next one. Use **Shifts** to replay a favorite. Scores, unlocks and settings stay on this browser when local storage is available.
 
 | Control | Action |
 | --- | --- |
 | Tap, click or 1–5 | Serve a menu item |
-| Tap the tip jar or press S | Shuffle without changing any orders |
 | Enter | Start a shift or activate the focused control |
 | P or Escape | Pause or resume |
 | M | Toggle sound |
