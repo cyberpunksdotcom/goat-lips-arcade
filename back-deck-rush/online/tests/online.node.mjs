@@ -48,6 +48,44 @@ function practice(t) {
 }
 const info={name:'QA Test',phone:'850 555 0138',email:'qa@example.test',visit:4,agree:true}
 
+test('private occasional email preferences are separate from score receipts and registration alerts',async t=>{
+  const {env,data,run}=practice(t)
+  env.RESEND_API_KEY='test-only'
+  env.GOAT_ALERT_EMAIL='office@example.test'
+  const calls=[]
+  const send=async (_url,options)=>{
+    calls.push(JSON.parse(options.body))
+    return Response.json({id:'sent'})
+  }
+  for(const [i,choice] of [true,false].entries()){
+    const email='guest'+i+'@example.test'
+    const played=run()
+    const form={...info,agree:undefined,...played,email,notice:rules.registrationNotice,scoreEmailShown:true,emailUpdates:choice}
+    const {player}=await register(env,form)
+    assert.equal((await register(env,{...form,emailUpdates:!choice})).player,player)
+    await notifySignup(env,player,{send})
+    const result=await submit(env,{...played,player})
+    await thankPlayer(env,result.entry.id,{send})
+    assert.equal(calls.at(-1).to[0],email)
+    assert.match(calls.at(-1).text,/one-time email confirms your first saved score/)
+    assert.doesNotMatch(JSON.stringify([result,await board(env,1),...calls]),/emailUpdates|Occasional emails|score-entry-v2/)
+  }
+  const justUpdates={...info,agree:undefined,notice:rules.registrationNotice,emailUpdates:true,email:'updates@example.test'}
+  const {player}=await register(env,{...justUpdates,...run(),scoreEmailShown:false,thankYou:true})
+  await thankPlayer(env,(await submit(env,run(player))).entry.id,{send})
+  await register(env,{...info,...run(),thankYou:true})
+  assert.equal(calls.length,4)
+  assert.equal(calls.filter(mail=>mail.to[0]===env.GOAT_ALERT_EMAIL).length,2)
+  assert.equal(data.prepare('SELECT COUNT(*) AS n FROM thank_yous').get().n,2)
+  const entries=(await privateExport(env)).trimEnd().split('\r\n')
+  assert.match(entries[0],/"Occasional emails"$/)
+  assert.match(entries[1],/"guest0@example.test".*"Yes"$/)
+  assert.match(entries[2],/"guest1@example.test".*"No"$/)
+  assert.match(entries[3],/"updates@example.test".*"Yes"$/)
+  assert.match(entries[4],/"Not asked"$/)
+  assert.doesNotMatch(JSON.stringify(data.prepare('SELECT contact FROM players').all()),/emailUpdates|guest0@example.test/)
+})
+
 test('one private staff notification per new registration, separate from player email',async t=>{
   const {env,run,data}=practice(t)
   env.RESEND_API_KEY='test-only'
@@ -235,7 +273,7 @@ test('shared links can only open public entries and never carry registration dat
   assert.deepEqual((await board(env,1)).rows,[])
 })
 
-test('email requires a connected sender, explicit opt-in and a real saved score, with no backfill', async t => {
+test('earlier forms still require their original receipt choice and a saved score, without backfill', async t => {
   const { data, env, run } = practice(t)
   const calls = []
   const transport = async (...args) => { calls.push(args); return Response.json({id:'test'}) }

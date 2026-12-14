@@ -53,6 +53,8 @@ The **600 Club** runs on Encore only. Register the first $600 or higher score fo
 
 The [Vercel configuration](vercel.json) builds the game in this folder. The functions in [api](api) serve the home page and connect to the existing online Top 10. Both public addresses use the same scoreboard. The [deployment guide](docs/hosting.md) covers DNS, testing and the separate score service.
 
+The [Goat Lips Shop](https://shop.goatlips.com/) has its own Vercel project. See the [shop guide](shop/README.md) for the 600 Club shirt, discount verification, checkout settings and order review. Deploying the game leaves the shop and its payment settings alone.
+
 ## Development
 
 Run `node tools/game-card.mjs` after changing the title artwork to regenerate the sharing image. The [online folder](online) holds the source for the score service. The Mac server and portable file work independently.

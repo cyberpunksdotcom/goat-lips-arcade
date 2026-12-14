@@ -52,7 +52,7 @@ export async function GET(req:Request) {
     fieldset{border:1px solid #948462;border-radius:12px;padding:1rem}label{display:block;margin:.6rem 0}button{cursor:pointer}
     </style></head><body><main>Goat Lips · Staff only<h1>Private game desk</h1>
     <p>${old?'Private playtest':'Public game'} registrations · ${Number(row?.n||0)}</p>
-    ${old?'':`<p>Thank-you emails · ${env.RESEND_API_KEY?'On for new opt-ins':'Off'}<br>
+    ${old?'':`<p>Score confirmations · ${env.RESEND_API_KEY?'Once per address after the first saved score':'Off'}<br>
       ${Number(mail?.accepted||0)} accepted by Resend · ${Number(mail?.failed||0)} failed</p>`}
     ${old?'':`<p>Registration alerts · ${env.RESEND_API_KEY&&env.GOAT_ALERT_EMAIL?escape(env.GOAT_ALERT_EMAIL):'Off'}<br>
       ${Number(alerts?.accepted||0)} accepted by Resend · ${Number(alerts?.failed||0)} failed</p>`}
@@ -71,6 +71,7 @@ export async function GET(req:Request) {
         <button type="submit">Save closing time</button></fieldset></form>`}`}
     <form method="post" action="/desk${old?'?season=practice':''}">
       <p>This download contains names, emails, phones, visit answers, T-shirt sizes, scores, awards and private discount codes. Keep it on a staff device.</p>
+      ${old?'':'<p>“Occasional emails” records the checkbox at registration. It starts checked. Earlier forms show “Not asked.” Score confirmations are separate.</p>'}
       <label><input name="confirm" value="yes" type="checkbox" required> I’m using a private device.</label><br>
       <button type="submit">Download registrations</button>
     </form><a href="/desk${old?'':'?season=practice'}">${old?'View public game registrations':'View private playtest registrations'}</a>

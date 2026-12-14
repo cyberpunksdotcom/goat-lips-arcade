@@ -11,6 +11,8 @@
     "I’m a regular.",
   ]
   const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', 'Another size']
+  const registrationNotice = 'score-entry-v2'
+  const emailPreference = contact => contact.emailUpdates === true ? 'Yes' : contact.emailUpdates === false ? 'No' : 'Not asked'
   // The same offer is used by both hosted shells and the score verifier.
   const club = Object.freeze({ id:'encore-600-v1', level:4, goal:600, discount:20,
     prize:'a free Goat Lips Arcade T-shirt', closesAt:null })
@@ -59,8 +61,14 @@
     const shirtSize = data.shirtSize ?? ''
     if (shirtSize !== '' && !shirtSizes.includes(shirtSize))
       return { error: 'Choose a shirt size from the list or leave it blank.' }
-    if (data.agree !== true) return { error: 'Confirm the contact and public score notice to enter.' }
-    return { contact: { name, email, phone, visit: data.visit, shirtSize } }
+    const contact = { name, email, phone, visit: data.visit, shirtSize }
+    if (data.notice === registrationNotice && typeof data.emailUpdates === 'boolean') {
+      contact.emailUpdates = data.emailUpdates
+    } else if (data.notice !== undefined || data.agree !== true) {
+      return { error: 'Please reopen the registration form and try again.' }
+    }
+    // An older form with a separate receipt checkbox never asked about updates.
+    return { contact }
   }
 
   // Always simulate at 60 Hz. The server runs these very same steps from a
@@ -92,7 +100,8 @@
       return this.shift.pick(item)
     }
   }
-  const api = { shifts, visits, shirtSizes, club, fps, limit, money, validLevel, rank, checkAlias, registration, RecordedShift }
+  const api = { shifts, visits, shirtSizes, club, fps, limit, money, validLevel, rank, checkAlias,
+    registrationNotice, emailPreference, registration, RecordedShift }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.GoatRecords = api
 })(globalThis)

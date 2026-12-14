@@ -1,0 +1,12 @@
+{
+  "framework": null,
+  "outputDirectory": "public",
+  "headers": [
+    { "source": "/(.*)", "headers": [
+      { "key":"X-Frame-Options","value":"DENY" },
+      { "key":"X-Content-Type-Options","value":"nosniff" },
+      { "key":"Referrer-Policy","value":"no-referrer" },
+      { "key":"Content-Security-Policy","value":"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://images.printify.com https://images-api.printify.com; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'" }
+    ] }
+  ]
+}

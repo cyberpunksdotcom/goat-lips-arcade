@@ -17,10 +17,10 @@ const cell = value => {
 function exportFile(winner) {
   if (!arg || !/\.csv$/i.test(arg)) throw Error('Choose a new, private .csv file for the export.')
   const file = resolve(arg)
-  const rows = [['Name','Email','Phone','Visit answer','Joined UTC','Best tips','Winning score ID','Consent version','T-shirt size']]
+  const rows = [['Name','Email','Phone','Visit answer','Joined UTC','Best tips','Winning score ID','Registration notice','T-shirt size','Occasional emails']]
   for (const person of house.contacts({ winner })) {
     const { name,email,phone,visit,joined,best,winner:id,notice } = person
-    rows.push([name,email,phone,visit,joined,best,id,notice,person.shirtSize])
+    rows.push([name,email,phone,visit,joined,best,id,notice,person.shirtSize,rules.emailPreference(person)])
   }
   if (rows.length === 1) { console.log('No matching entries.'); return }
   const data = '\ufeff' + rows.map(row => row.map(cell).join(',')).join('\r\n') + '\r\n'

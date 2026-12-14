@@ -168,7 +168,8 @@
       }
     }
     function register(level, completed = false) {
-      signup = { level, completed }
+      const scoreEmailShown = completed && final?.run.thankYou === true
+      signup = { level, completed, scoreEmailShown }
       const offer = house.shirtOffer && clubActive(challenge)
       const combined = completed && house.verifiedJoin
       const heading = completed ? shifts[level-1] + ' · ' + money(final.run.shift.tips) + ' in tips' : 'Goat Lips • Pensacola'
@@ -189,10 +190,10 @@
               ${shirtSizes.map(size => `<option>${esc(size)}</option>`).join('')}
             </select>
           </label>` : ''}
-          <label class="permission"><input type="checkbox" name="agree" required><span>Goat Lips may save my details for the game, feedback and prize contact, and share my nickname and score on the board and Facebook.</span></label>
-          ${completed && final?.run.thankYou ? '<label class="permission"><input type="checkbox" name="thankYou"><span>Email my first score once, with any club code.</span></label>' : ''}
+          <label class="permission"><input type="checkbox" name="emailUpdates" checked><span>I’m cool with Goat Lips emailing me from time to time.</span></label>
+          <p class="entry-note" id="entry-note">${scoreEmailShown ? 'We’ll email your first score once. ' : ''}We save your details for the game and prizes. Your nickname and score may appear on the board and Facebook.</p>
           <p class="problem" role="alert" hidden></p>
-          <div class="actions"><button type="submit" class="key gold">${combined ? 'Register my high score' : completed ? 'Continue to my score' : 'Join & play'}</button></div>
+          <div class="actions"><button type="submit" aria-describedby="entry-note" class="key gold">${combined ? 'Register my high score' : completed ? 'Continue to my score' : 'Join & play'}</button></div>
         </form>
         <button class="clue join-skip" type="button" data-action="guest">${completed ? 'Back to results' : 'Play as a guest'}</button>`)
       if (challenge.prize && !completed && !challenge.winner) {
@@ -219,8 +220,9 @@
         delete data.nickname
       }
       data.visit = data.visit === '' ? -1 : Number(data.visit)
-      data.agree = data.agree === 'on'
-      data.thankYou = data.thankYou === 'on'
+      data.notice = GoatRecords.registrationNotice
+      data.emailUpdates = form.elements.emailUpdates.checked
+      data.scoreEmailShown = signup.scoreEmailShown
       const { error } = registration(data)
       if (error) return problem(form, error)
       if (combined) {

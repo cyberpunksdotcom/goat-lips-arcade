@@ -16,7 +16,9 @@ The contest starts with no deadline. Set a future date and time in the private d
 
 ### Form delivery
 
-The desk counts submissions saved to D1. Resend uses the verified mail.goatlips.com sender. The secret GOAT_ALERT_EMAIL receives one staff alert for each new registration. The alert links to the desk without exposing contact details. Opted-in players get one receipt per email address after their first verified score is saved. It includes the first score, rank, guests served, best streak and any code issued on that score. A receipt accepted by Resend may still bounce. Confirm actual delivery in Resend. The two delivery records are independent, and a mail error leaves the saved registration and score intact. No historical entries are enrolled.
+The desk counts submissions saved to D1. Resend uses the verified mail.goatlips.com sender. The address in GOAT_ALERT_EMAIL receives one staff alert for each new registration. The alert links to the desk without exposing contact details. The new score form explains that the game emails one receipt per address after the first verified score is saved. It includes the score, rank, guests served, best streak and any code issued on that score. A receipt accepted by Resend may still bounce. Confirm actual delivery in Resend. The two delivery records are independent, and a mail error leaves the saved registration and score intact. Earlier entries keep their original receipt choices.
+
+The optional checkbox reads “I’m cool with Goat Lips emailing me from time to time.” It starts checked. Clearing it leaves score registration, the score receipt and prizes available. The private export records the box as **Yes** or **No** for that registration. **Not asked** identifies earlier forms. A checked box can be the default. The game never adds an address to a mailing service or sends campaigns.
 
 The shop uses GOAT_SHOP_KEY for order handoffs. Only order references and delivery states live in the handoff table. Check any references flagged on the desk against Stripe and Printify before placing another order.
 
@@ -85,7 +87,7 @@ Automatic posts use the [Meta Pages API](https://developers.facebook.com/docs/pa
 
 ## Handling player details
 
-The registration notice covers the game, feedback and prize contact. The app does not subscribe anyone to email or SMS marketing. Answers are self-reported. The desk counts registrations for the selected contest. A player who registers twice counts twice. Practice sign-ups stay out of a fresh prize contest.
+The registration notice covers game details, public scores and prize contact. The email preference is stored with the encrypted contact. A telephone number is for registration and prize contact only. Answers are self-reported. The desk counts registrations for the selected contest. A player who registers twice counts twice. Practice sign-ups stay out of a fresh prize contest.
 
 The server encrypts the contact fields and visit answer with AES-256-GCM. The default key file is owner-readable only. Protect the entire computer account and keep a separate secure backup of the key. Losing it makes old records unreadable. For a database backup, stop the service before copying the data directory or use SQLite’s online backup facility.
 

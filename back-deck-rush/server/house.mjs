@@ -146,7 +146,7 @@ export function openHouse({ directory, key, now = Date.now, challenge = defaultC
     const player = opaque()
     const id = digest(player)
     db.prepare('INSERT INTO players (id,contact,created,notice,season) VALUES (?,?,?,?,?)')
-      .run(id, box.seal(id, contact), now(), 'game-contact-v1', season)
+      .run(id, box.seal(id, contact), now(), data.notice ?? 'game-contact-v1', season)
     return { player }
   }
   function submit(data) {

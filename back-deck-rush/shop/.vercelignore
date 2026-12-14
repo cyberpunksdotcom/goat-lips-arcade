@@ -1,0 +1,12 @@
+tests
+scripts
+node_modules
+.env*
+.build
+*.log
+*.zip
+*.pem
+*.csv
+*.key
+.DS_Store
+README.md

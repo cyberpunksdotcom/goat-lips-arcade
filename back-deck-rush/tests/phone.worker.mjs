@@ -53,14 +53,16 @@ test('portrait game saves exactly once, keeps private data off the board and res
   assert.equal(await page.inputValue('[name=phone]'),'(850) 555-0142')
   await page.selectOption('[name=visit]','2')
   await page.selectOption('[name=shirtSize]','4XL')
-  await page.check('[name=agree]')
-  if (process.env.GOAT_MAIL_MOCK==='1') {
-    assert.equal(await page.isChecked('[name=thankYou]'),false)
-    await page.check('[name=thankYou]')
-  }
+  const preference=page.getByRole('checkbox',{name:'I’m cool with Goat Lips emailing me from time to time.'})
+  assert.equal(await page.locator('#player-form [type=checkbox]').count(),1)
+  assert.equal(await preference.isChecked(),true)
+  assert.equal(await preference.getAttribute('required'),null)
+  if (process.env.GOAT_MAIL_MOCK==='1') assert.match(await page.innerText('#entry-note'),/email your first score once/)
+  await preference.uncheck()
   await page.fill('[name=nickname]','sh1t')
   await page.tap('#player-form button')
   assert.match(await page.innerText('#player-form .problem'),/friendly/)
+  assert.equal(await preference.isChecked(),false)
   await page.fill('[name=nickname]',alias)
   let saved
   // Simulate loss of the first successful reply after the database has committed.

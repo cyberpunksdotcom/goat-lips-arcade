@@ -50,6 +50,12 @@ test('all five familiarity choices, private registration validation and nickname
   assert.equal(visits.length,5)
   assert.equal(registration(contact).contact.shirtSize,'')
   assert.equal(registration({...contact,shirtSize:'2XL'}).contact.shirtSize,'2XL')
+  const updated={...contact,agree:undefined,notice:'score-entry-v2'}
+  for(const emailUpdates of [true,false]) {
+    assert.equal(registration({...updated,emailUpdates}).contact.emailUpdates,emailUpdates)
+  }
+  for(const emailUpdates of ['yes','false',null,1,undefined])assert.ok(registration({...updated,emailUpdates}).error)
+  assert.equal(registration({...contact,thankYou:true}).contact.emailUpdates,undefined)
   for (const shirtSize of ['=INVALID', 'XXL', ['L'], 1]) assert.ok(registration({...contact,shirtSize}).error)
   for (let visit = 0; visit < 5; visit++) assert.equal(registration({ ...contact,visit }).contact.visit, visit)
   for (const extra of [{ visit:-1 },{ visit:5 },{ visit:'2' },{ email:'hi' },{ name:'' },{ phone:'1234' },{ agree:false }])

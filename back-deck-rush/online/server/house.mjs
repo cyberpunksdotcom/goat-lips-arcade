@@ -9,6 +9,7 @@ import { canSend, receiptNotice, sendReceipt, sendSignupAlert } from './thanks.m
 // verified Encore entries can join this contest. Old scores have a null club.
 export const season = 'public-practice'
 export const challenge = rules.club
+const scoreNotice = rules.registrationNotice + '+score-receipt-v1'
 export const options = { challenge, shirtOffer:true, quickStart:true, clientCards:true, deviceScores:true,
   verifiedJoin:true, shareQuery:true, shareGame:true }
 const fields = 'public_id AS id, nickname AS name, level, tips, served, streak, place, distinction, created'
@@ -98,7 +99,12 @@ export async function register(env,details) {
   const player = createHmac('sha256',keys.box).update('entry:'+proof.run).digest('base64url').slice(0,24)
   const id = keys.playerId(player)
   const encoded = seal(keys.box,id,contact)
-  const notice = details.thankYou === true && canSend(env) ? receiptNotice : 'public-600-contact-v1'
+  // The new form discloses the one-time score email separately from the
+  // player's private preference for occasional restaurant email.
+  const current = details.notice === rules.registrationNotice
+  const notice = current
+    ? (details.scoreEmailShown === true && canSend(env) ? scoreNotice : rules.registrationNotice)
+    : (details.thankYou === true && canSend(env) ? receiptNotice : 'public-600-contact-v1')
   const clubEntry = proof.version>=2 && level===challenge.level && tips>=challenge.goal
   const now = Date.now()
   const [_,accepted] = await env.DB.batch([
@@ -185,9 +191,9 @@ export async function notifySignup(env, playerToken, delivery = {}) {
   const id = privateKeys(env).playerId(playerToken)
   // Only fresh form submissions under this notice can trigger staff mail.
   const claim = await env.DB.prepare(`INSERT INTO signup_alerts(player,created)
-    SELECT id,? FROM players WHERE id=? AND season=? AND notice IN (?,?)
+    SELECT id,? FROM players WHERE id=? AND season=? AND notice IN (?,?,?,?)
     ON CONFLICT DO NOTHING RETURNING player`)
-    .bind(Date.now(),id,season,receiptNotice,'public-600-contact-v1').first()
+    .bind(Date.now(),id,season,receiptNotice,'public-600-contact-v1',rules.registrationNotice,scoreNotice).first()
   if (!claim) return
   const state = await sendSignupAlert(env.RESEND_API_KEY,email,id,delivery)
   await env.DB.prepare('UPDATE signup_alerts SET state=? WHERE player=?').bind(state,id).run()
@@ -226,9 +232,9 @@ export async function thankPlayer(env, scoreId, delivery = {}) {
   const record = await db.prepare(`SELECT s.public_id AS id,s.level,s.tips,s.served,s.streak,s.place,s.club_code AS clubCode,
       s.distinction,p.id AS player,p.contact
       FROM scores s JOIN players p ON s.player=p.id AND s.season=p.season
-      WHERE s.public_id=? AND s.season=? AND p.notice=?
+      WHERE s.public_id=? AND s.season=? AND p.notice IN (?,?)
         AND s.seq=(SELECT MIN(seq) FROM scores WHERE player=p.id AND season=p.season)`)
-    .bind(scoreId,season,receiptNotice).first()
+    .bind(scoreId,season,receiptNotice,scoreNotice).first()
   if (!record) return
   const keys = privateKeys(env)
   const {email} = unseal(keys.box,record.player,record.contact)
@@ -257,12 +263,13 @@ export async function privateExport(env,selected=season) {
       AND season=p.season AND club=? ORDER BY tips DESC,seq ASC LIMIT 1)
     WHERE p.season=? ORDER BY p.created`)
     .bind(challenge.id,challenge.id,challenge.id,Date.now(),challenge.id,selected).all()
-  const rows = [['Name','Email','Phone','Visit answer','Joined UTC','Best tips','Consent version','T-shirt size',
-    'Encore nickname','Contest Encore best','First to $600 shirt','600 Club discount','Private club code','High-score shirt at close']]
+  const rows = [['Name','Email','Phone','Visit answer','Joined UTC','Best tips','Registration notice','T-shirt size',
+    'Encore nickname','Contest Encore best','First to $600 shirt','600 Club discount','Private club code','High-score shirt at close',
+    'Occasional emails']]
   for (const row of results) {
     const c = unseal(box,row.id,row.contact)
     rows.push([c.name,c.email,c.phone,rules.visits[c.visit],new Date(row.created).toISOString(),row.best,row.notice,c.shirtSize,
-      row.nickname,row.encore,row.first_shirt?'Yes':'',row.code?'20%':'',row.code,row.champion?'Yes':''])
+      row.nickname,row.encore,row.first_shirt?'Yes':'',row.code?'20%':'',row.code,row.champion?'Yes':'',rules.emailPreference(c)])
   }
   const csv = value => {
     const s = String(value ?? '').replaceAll('"','""')

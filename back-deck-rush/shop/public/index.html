@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>600 Club Tee · Goat Lips Shop</title>
+  <meta name="description" content="The limited-edition 600 Club tee from Goat Lips Arcade in Pensacola. Earn 20% off by registering $600 in tips on Encore.">
+  <meta name="theme-color" content="#f8f2e4">
+  <meta property="og:title" content="Goat Lips Arcade · 600 Club Tee">
+  <meta property="og:description" content="The running goat, one last Encore and a little Pensacola bragging rights.">
+  <meta property="og:image" content="https://shop.goatlips.com/media/tee.jpg">
+  <link rel="canonical" href="https://shop.goatlips.com/">
+  <link rel="preload" href="/media/bevan.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/media/nunito.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/shop.css">
+  <link rel="icon" href="/media/club.webp">
+  <script src="/shop.js" defer></script>
+</head>
+<body>
+  <aside class="ticker"><span>★</span> Score $600 on Encore for 20% off <a href="https://arcade.goatlips.com/">Play the game ↗</a><span>★</span></aside>
+  <header>
+    <a class="brand" href="/" aria-label="Goat Lips shop home"><img src="/media/goat-lips.webp" width="2172" height="724" alt="Goat Lips"><span>Shop</span></a>
+    <nav aria-label="Main"><a href="https://goatlips.com/">The restaurant ↗</a><a class="arcade" href="https://arcade.goatlips.com/"><svg viewBox="0 0 26 21" aria-hidden="true"><path d="M7 4h12q3 0 4 5l1 7q0 4-4 2l-4-4H10l-4 4q-4 2-4-2l1-7q1-5 4-5Z"/><path d="M6 9h5M8.5 6.5v5M16.5 10h.5m2-2.5h.5"/></svg>Arcade</a></nav>
+  </header>
+  <main>
+    <div id="return" hidden role="status"></div>
+    <section class="product" aria-labelledby="title">
+      <div class="photos">
+        <figure id="photo-frame">
+          <button type="button" id="zoom" aria-label="Enlarge product image">
+            <img id="main-image" width="1200" height="1200" src="/media/tee.jpg" alt="Black 600 Club tee showing the running goat carrying a sandwich and a frosty mug" fetchpriority="high">
+            <span aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6M7 10h6M10 7v6"/></svg></span>
+          </button>
+          <figcaption>Printify mockup</figcaption>
+        </figure>
+        <div class="choices" role="group" aria-label="Choose a product image">
+          <button type="button" data-view="front" aria-label="Front of shirt" aria-pressed="true"><img width="76" height="76" src="/media/tee.jpg" alt=""></button>
+          <button type="button" data-view="detail" aria-label="Folded tee and print detail" aria-pressed="false"><img width="76" height="76" src="/media/print.jpg" alt=""></button>
+          <button type="button" data-view="fit" aria-label="Front fit on a model" aria-pressed="false"><img width="76" height="76" src="/media/fit.jpg" alt=""></button>
+          <button type="button" data-view="back" aria-label="Plain back of the tee" aria-pressed="false"><img width="76" height="76" src="/media/back.jpg" alt=""></button>
+          <button type="button" data-view="art" aria-label="Print artwork" aria-pressed="false"><img width="76" height="76" src="/media/club.webp" alt=""></button>
+          <span id="position">01 / 05</span>
+        </div>
+      </div>
+      <section class="info" aria-label="Shirt options">
+        <div class="edition"><i></i>Limited edition <span>✦</span> Goat Lips Arcade</div>
+        <h1 id="title">600 Club Tee</h1>
+        <div class="price"><s id="before" hidden></s><strong id="price">$30</strong><span id="member">$24 with a 600 Club code</span></div>
+        <p class="shipping-rate"><span id="preview">Shop preview · </span>$4.95 standard US shipping</p>
+        <p class="story">The back deck’s busiest goat, caught mid-shift. A black crewneck with the sandwich, the frosty mug and a little Pensacola bragging rights.</p>
+        <div class="color"><i></i> Black <span> / </span> Bella+Canvas 3001</div>
+        <fieldset>
+          <legend>Choose your size</legend>
+          <button id="size-chart" type="button">Size guide</button>
+          <div class="sizes" id="sizes"></div>
+        </fieldset>
+        <details id="redemption">
+          <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h10l9 9-9 9-10-10Z"/><circle cx="8" cy="9" r="1.6"/></svg>Have a 600 Club code?</summary>
+          <form id="code" autocomplete="on">
+            <label>Registration email<input required type="email" name="email" autocomplete="email" maxlength="254" placeholder="you@example.com"></label>
+            <label>Private code<input name="code" autocorrect="off" autocomplete="off" maxlength="30" required placeholder="GL600-…" autocapitalize="characters"></label>
+            <button class="apply" type="submit">Apply 20% off</button>
+            <output role="status"></output>
+          </form>
+        </details>
+        <div id="availability" role="status">Checking availability…</div>
+        <button type="button" id="buy" disabled>Checking the shop…</button>
+        <div id="feedback" role="alert" hidden></div>
+        <div class="more">
+          <details><summary>Fit &amp; fabric</summary><p>A unisex Bella+Canvas 3001 crewneck in solid black. Short sleeves, side seams and a soft, lightweight cotton jersey. The graphic is printed on the front. The back is plain.</p></details>
+          <details id="club-info"><summary>How to join the 600 Club</summary>
+            <p id="club-rules">Play Back Deck Rush at Goat Lips Arcade. Finish Open Mic, Pub Jam and Headliner to unlock Encore. Register $600 or more in tips on Encore during the contest to earn 20% off this shirt, even if you miss the Top 10.</p>
+            <p>Enter your private code above with the email you used to register your score.</p>
+            <a href="https://arcade.goatlips.com/">Play Back Deck Rush ↗</a>
+          </details>
+          <details><summary>About the design</summary><p>Our running goat takes center stage under the Goat Lips Arcade sign, with a little help from the house band. The print reads “600 Club” and “Pensacola, FL.”</p></details>
+          <details><summary>Orders &amp; shipping</summary><p>Standard shipping to a US address is $4.95 for any size. One shirt costs $34.95 before tax, or $28.95 with a verified 600 Club code.</p><p id="shipping">Checkout is closed for now. Save your code for when orders open.</p></details>
+        </div>
+      </section>
+    </section>
+    <section class="band">
+      <div><b>From the back deck</b><br>Goat Lips Chew &amp; Brewhouse</div>
+      <div class="bars" aria-hidden="true"></div>
+      <div>Pensacola, Florida<br><a href="https://goatlips.com/">Visit Goat Lips ↗</a></div>
+    </section>
+  </main>
+  <dialog id="enlarged" aria-label="Enlarged shirt image"><button type="button" aria-label="Close dialog">×</button>
+    <img alt="" width="1200" height="1200">
+    <section class="measurements">
+      <h2>Size guide</h2><p>Bella+Canvas 3001 · Unisex</p>
+      <p>Lay a favorite tee flat and measure from armpit to armpit. Compare that width with the chart.</p>
+      <table>
+        <caption>Garment measurements in inches</caption>
+        <thead><tr><th scope="col">Size</th><th scope="col">Width</th><th scope="col">Length</th><th scope="col">Sleeve</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">XS</th><td>16.5</td><td>27</td><td>8.6</td></tr>
+          <tr><th scope="row">S</th><td>18</td><td>27</td><td>8.9</td></tr>
+          <tr><th scope="row">M</th><td>20</td><td>29</td><td>9.2</td></tr>
+          <tr><th scope="row">L</th><td>22</td><td>30</td><td>9.5</td></tr>
+          <tr><th scope="row">XL</th><td>24</td><td>30</td><td>9.5</td></tr>
+          <tr><th scope="row">2XL</th><td>26</td><td>32</td><td>10</td></tr>
+          <tr><th scope="row">3XL</th><td>28</td><td>32</td><td>10.4</td></tr>
+          <tr><th scope="row">4XL</th><td>30</td><td>34</td><td>10.8</td></tr>
+          <tr><th scope="row">5XL</th><td>32</td><td>35</td><td>11.2</td></tr>
+        </tbody>
+      </table>
+      <p>Printify lists a manufacturing tolerance of ±1.5 inches.</p>
+    </section>
+  </dialog>
+</body>
+</html>

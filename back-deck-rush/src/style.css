@@ -1218,7 +1218,7 @@ kbd {
   .tee-offer span b, .tee-offer span small { padding-right:2.24em; }
   #player-form { row-gap:.42em; }
 }
-@container (min-width: 350px) and ((min-height: 621px) or (aspect-ratio <= 1/1)) {
+@container (min-width: 310px) and ((min-height: 621px) or (aspect-ratio <= 1/1)) {
   #player-form:has([name=nickname]) { grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: .7em; }
   #player-form:has([name=nickname]) > :nth-child(n+3) { grid-column: 1/-1; }
 }
@@ -1239,19 +1239,27 @@ input:not([type=checkbox]), select {
 }
 input::placeholder { color: #795e42; opacity: .92; }
 #player-form .permission {
-  align-items: flex-start;
-  gap: .72em;
+  align-items: center;
+  gap: .65em;
   flex-direction: row;
-  font-size: .84em;
+  font-size: .93em;
   line-height: 1.34;
   font-weight: 750;
   cursor: pointer;
   padding: .22em 0;
 }
+#player-form .entry-note {
+  grid-column: 1/-1;
+  font-size: max(12px,.81em);
+  font-weight: 650;
+  line-height: 1.3;
+  color: #eedbbc;
+  margin: 0;
+}
 #player-form input[type=checkbox] {
   width: max(22px, 1.45em);
   height: max(22px, 1.45em);
-  margin: .15em 0 0;
+  margin: 0;
   flex: none;
   color-scheme: light;
   accent-color: #ffca55;
@@ -1400,6 +1408,17 @@ input::placeholder { color: #795e42; opacity: .92; }
   .board .board-tabs { margin-block: .55em; }
   .board .score-row { min-height: 2.14em; padding-block: .2em; }
   .board-base .challenge { margin-top: .52em; font-size: .85em; }
+}
+@container (aspect-ratio <= 1/1) and (max-height: 740px) {
+  .panel.join { --f: 14px; padding-block: .95em .45em; }
+  .panel.join h2 { font-size: 1.31em; }
+  .join .tee-offer { margin: .35em 0 .4em; padding: .4em .55em; }
+  .join .tee-offer span { font-size: .9em; }
+  #player-form { row-gap: .28em; }
+  #player-form label:not(.permission) { gap: .06em; }
+  #player-form :is(input:not([type=checkbox]),select) { padding-block: .32em; min-height: 37px; }
+  #player-form .permission { padding: .15em 0; }
+  .join-skip { min-height: 34px; margin-top: .1em; }
 }
 @container (aspect-ratio > 1/1) and (max-height: 620px) {
   .panel.join, .panel.results, .panel.board, .panel.share-card {
