@@ -38,7 +38,7 @@ function practice(t) {
     const shift = new Shift(level,seed), round = new rules.RecordedShift(shift)
     for(let i=0;!shift.done&&i<5000;i++) {
       const order=shift.slots.find(Boolean)
-      if(order && shift.served<limit) round.pick(order.items[0])
+      if(order && (limit==='first-star' ? !shift.stars : shift.served<limit)) round.pick(order.items[0])
       round.advance(.33)
     }
     stamp+=Math.ceil(round.ticks*1000/60)
@@ -389,4 +389,58 @@ test('a provider error is private and does not invalidate, duplicate or delay a 
   const [row]=data.prepare('SELECT * FROM thank_yous').all()
   assert.equal(row.state,'failed')
   assert.ok(!JSON.stringify(row).includes(info.email))
+})
+
+test('a verified Open Mic pass registers below the cutoff without a public score or club prize',async t=>{
+  const {env,data,run}=practice(t)
+  const leader=(await register(env,{...info,...run()})).player
+  for(let i=0;i<10;i++) await submit(env,{...run(leader,1,100),name:'Leader '+i})
+  const before=await board(env,1)
+  assert.equal(before.rows.length,10)
+  env.RESEND_API_KEY='test-only'
+  env.GOAT_ALERT_EMAIL='office@example.test'
+  const form={...info,agree:undefined,email:'new@example.test',notice:rules.registrationNotice,
+    scoreEmailShown:true,emailUpdates:false}
+  // Neither client-supplied tips nor client-supplied stars qualify a failed shift.
+  await assert.rejects(register(env,{...form,...run(),stars:3,tips:9999}),/last spot/)
+  const played=run(null,1,'first-star')
+  assert.equal((await submit(env,{...played,player:leader})).entry,null)
+  const {player}=await register(env,{...form,...played})
+  const deliveries=[]
+  const send=async (_url,options)=>{
+    deliveries.push(JSON.parse(options.body))
+    return Response.json({id:'ok'})
+  }
+  let id
+  for(let i=0;i<2;i++){
+    assert.equal((await register(env,{...form,...played})).player,player)
+    await notifySignup(env,player,{send})
+    const {entry,clubCode,rows}=await submit(env,{...played,player,name:'Hidden Player'})
+    assert.equal(entry.distinction,'private')
+    assert.ok(entry.tips>=new Shift(1,1).target && entry.tips<170)
+    assert.ok(entry.tips<before.rows.at(-1).tips)
+    assert.equal(entry.level,1)
+    assert.equal(clubCode,null)
+    assert.deepEqual(rows,before.rows)
+    if(i) assert.equal(entry.id,id)
+    id=entry.id
+    await thankPlayer(env,id,{send})
+  }
+  assert.equal(await sharedEntry(env,id),null)
+  assert.deepEqual(await board(env,1),before)
+  assert.equal(data.prepare('SELECT COUNT(*) AS n FROM announcements').get().n,0)
+  assert.equal(data.prepare('SELECT COUNT(*) AS n FROM awards').get().n,0)
+  const {registrations}=await registrationPage(env)
+  assert.equal(registrations.length,2)
+  const first=registrations.find(person=>person.email===form.email)
+  assert.equal(first.updates,'No')
+  assert.equal(first.scores.length,1)
+  assert.equal(first.scores[0].alias,'Hidden Player')
+  assert.equal(deliveries.length,2)
+  assert.equal(deliveries[0].to[0],env.GOAT_ALERT_EMAIL)
+  const receipt=deliveries[1]
+  assert.equal(receipt.to[0],form.email)
+  assert.ok(receipt.text.includes(rules.money(first.scores[0].tips)))
+  assert.match(receipt.text,/saved privately/)
+  assert.doesNotMatch(receipt.text+receipt.html,/\?score=|GL600-|Rank earned|#11\b/)
 })

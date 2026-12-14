@@ -13,7 +13,7 @@ const scoreNotice = rules.registrationNotice + '+score-receipt-v1'
 export const options = { challenge, shirtOffer:true, quickStart:true, clientCards:true, deviceScores:true,
   verifiedJoin:true, shareQuery:true, shareGame:true }
 const fields = 'public_id AS id, nickname AS name, level, tips, served, streak, place, distinction, created'
-const leaders = 'SELECT '+fields+' FROM scores WHERE season=? AND level=? ORDER BY tips DESC, seq ASC LIMIT 10'
+const leaders = "SELECT "+fields+" FROM scores WHERE season=? AND level=? AND distinction<>'private' ORDER BY tips DESC, seq ASC LIMIT 10"
 const winner = 'SELECT '+fields+' FROM scores WHERE public_id=(SELECT score FROM awards WHERE season=?)'
 const isOpen = 'NOT EXISTS(SELECT 1 FROM club_contests WHERE id=? AND closes_at<=?)'
 const dateFormat = new Intl.DateTimeFormat('sv-SE',{ timeZone:'America/Chicago',year:'numeric',
@@ -83,20 +83,24 @@ export async function board(env,level) {
 }
 export async function sharedEntry(env,id) {
   if (typeof id!=='string' || !/^[\w-]{24}$/.test(id)) return null
-  return env.DB.prepare('SELECT '+fields+' FROM scores WHERE season=? AND public_id=?')
+  return env.DB.prepare("SELECT "+fields+" FROM scores WHERE season=? AND public_id=? AND distinction<>'private'")
     .bind(season,id).first()
 }
 export function start(env,level) {
   return { ...privateKeys(env).ticket.start(level), thankYou: canSend(env) }
 }
+// The server replay determines whether Open Mic unlocked Pub Jam. Tie the
+// private save to the registration made for this exact run, even on a retry.
+const registrationToken = (keys,run) => createHmac('sha256',keys.box).update('entry:'+run).digest('base64url').slice(0,24)
+const passedOpenMic = (proof,stars) => proof.version >= 2 && proof.level === 1 && stars > 0
 export async function register(env,details) {
   const {contact,error} = rules.registration(details)
   if (error) throw new GameError(error)
   const keys = privateKeys(env)
   const proof = keys.ticket.read(details.ticket)
-  const { level, tips } = verifyRun(proof, details)
+  const { level, tips, stars } = verifyRun(proof, details)
   // One registration per completed game, including after a lost reply.
-  const player = createHmac('sha256',keys.box).update('entry:'+proof.run).digest('base64url').slice(0,24)
+  const player = registrationToken(keys,proof.run)
   const id = keys.playerId(player)
   const encoded = seal(keys.box,id,contact)
   // The new form discloses the one-time score email separately from the
@@ -109,10 +113,11 @@ export async function register(env,details) {
   const now = Date.now()
   const [_,accepted] = await env.DB.batch([
     env.DB.prepare(`INSERT INTO players(id,season,contact,created,notice)
-        SELECT ?,?,?,?,? WHERE (?=1 AND ${isOpen}) OR (SELECT COUNT(*) FROM (SELECT 1 FROM scores
-          WHERE season=? AND level=? AND tips>=? LIMIT 10))<10
+        SELECT ?,?,?,?,? WHERE ?=1 OR (?=1 AND ${isOpen}) OR (SELECT COUNT(*) FROM (SELECT 1 FROM scores
+          WHERE season=? AND level=? AND distinction<>'private' AND tips>=? LIMIT 10))<10
         ON CONFLICT(id) DO NOTHING`)
-      .bind(id,season,encoded,now,notice,Number(clubEntry),challenge.id,now,season,level,tips),
+      .bind(id,season,encoded,now,notice,Number(current && passedOpenMic(proof,stars)),Number(clubEntry),
+        challenge.id,now,season,level,tips),
     env.DB.prepare('SELECT 1 FROM players WHERE season=? AND id=?').bind(season,id)
   ])
   if (!accepted.results.length)
@@ -126,7 +131,8 @@ export async function submit(env,input) {
   if (typeof input.player!=='string' || !/^[a-zA-Z0-9_-]{24}$/.test(input.player)) throw invalid()
   const player = keys.playerId(input.player)
   const name = screenName(input.name)
-  const {level,tips,served,streak} = verifyRun(proof,input)
+  const {level,tips,served,streak,stars} = verifyRun(proof,input)
+  const personal = passedOpenMic(proof,stars) && input.player===registrationToken(keys,proof.run)
   const id = opaque(), now = Date.now()
   const encore = proof.version>=2 && level===challenge.level
   const eligible = Number(encore && tips>=challenge.goal)
@@ -136,15 +142,16 @@ export async function submit(env,input) {
   const insert = db.prepare(`
    INSERT INTO scores(public_id,run_id,season,player,nickname,level,tips,served,streak,place,distinction,created,club,club_code)
    SELECT ?,?,?,?,?,?,?,?,?, place,
-     CASE WHEN active AND ?=1 AND NOT EXISTS (SELECT 1 FROM awards WHERE season=?) THEN 'prize'
+     CASE WHEN place>10 AND ?=1 THEN 'private'
+       WHEN active AND ?=1 AND NOT EXISTS (SELECT 1 FROM awards WHERE season=?) THEN 'prize'
        WHEN place=1 AND EXISTS (SELECT 1 FROM scores WHERE season=? AND level=?) THEN 'record'
        ELSE '' END, ?, CASE WHEN active THEN ? END, CASE WHEN active THEN ? END
    FROM (SELECT COUNT(*)+1 AS place, (?=1 AND ${isOpen}) AS active FROM
-     scores WHERE season=? AND level=? AND tips>=?)
-   WHERE (place<=10 OR (active AND ?=1)) AND EXISTS(SELECT 1 FROM players WHERE id=? AND season=?)
+     scores WHERE season=? AND level=? AND distinction<>'private' AND tips>=?)
+   WHERE (place<=10 OR (active AND ?=1) OR ?=1) AND EXISTS(SELECT 1 FROM players WHERE id=? AND season=?)
    ON CONFLICT(run_id) DO NOTHING`).bind(id,proof.run,season,player,name,level,tips,served,streak,
-      eligible,challenge.id,season,level,now,challenge.id,code,Number(encore),challenge.id,now,
-      season,level,tips,eligible,player,season)
+      Number(personal),eligible,challenge.id,season,level,now,challenge.id,code,Number(encore),challenge.id,now,
+      season,level,tips,eligible,Number(personal),player,season)
   const statements = [insert]
   if (challenge.prize) {
     statements.push(

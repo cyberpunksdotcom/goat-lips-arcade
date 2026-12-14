@@ -9,14 +9,17 @@ export function thankYouMessage(email, score, banner) {
   const shift = rules.shifts[score.level - 1]
   const amount = rules.money(score.tips)
   const people = score.served + (score.served === 1 ? ' guest' : ' guests')
-  const summary = `You served ${people} on ${shift} and earned ${amount} in tips. That put you at #${score.place} when you saved your score.`
-  const link = 'https://arcade.goatlips.com/?score=' + encodeURIComponent(score.id)
+  const personal = score.distinction === 'private'
+  const summary = `You served ${people} on ${shift} and earned ${amount} in tips. ` +
+    (personal ? 'Your score is saved privately.' : `That put you at #${score.place} when you saved your score.`)
+  const link = 'https://arcade.goatlips.com/' + (personal ? '' : '?score=' + encodeURIComponent(score.id))
   const subject = 'Thanks for playing Back Deck Rush!'
   const note = 'This one-time email confirms your first saved score at Goat Lips Arcade.'
   const club = /^GL600-[0-9A-F]{18}$/.test(score.clubCode) && score.level===4 && score.tips>=600
   const reward = club ? (score.distinction==='prize' ? 'You were first to $600 on Encore! You won a free Goat Lips Arcade T-shirt. ' : '') +
     'Welcome to the 600 Club! Take 20% off the limited-edition 600 Club shirt with your registration email and this private code.' : ''
-  const stats = [[score.served, 'Guests served'], [score.streak, 'Best streak'], ['#' + score.place, 'Rank earned']]
+  const stats = [[score.served, 'Guests served'], [score.streak, 'Best streak'],
+    personal ? ['Private', 'Score saved'] : ['#' + score.place, 'Rank earned']]
   const inline = banner?.startsWith('data:image/jpeg;base64,')
   const art = inline ? 'cid:goat-lips-deck' : 'https://arcade.goatlips.com/assets/back-deck-rush.png'
   return {

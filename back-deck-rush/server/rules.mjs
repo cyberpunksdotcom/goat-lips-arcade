@@ -72,5 +72,5 @@ export function verifyRun(ticket, { moves, ticks }) {
   }
   replay.step(ticks - replay.ticks)
   if (!shift.done || replay.ticks !== ticks || shift.tips < 1) invalid()
-  return { level, tips: shift.tips, served: shift.served, streak: shift.bestStreak, ticks: replay.ticks }
+  return { level, tips: shift.tips, served: shift.served, streak: shift.bestStreak, stars: shift.stars, ticks: replay.ticks }
 }

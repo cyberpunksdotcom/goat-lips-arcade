@@ -10,7 +10,7 @@ Work the counter at Goat Lips in Pensacola. Match the orders, earn tips and get 
 
 Tap **Share** on the title screen to copy the link, share to Facebook or choose another app on supported phones. You can also use the [game artwork](assets/back-deck-rush.png) with a post.
 
-Save a qualifying result with **Register your high score**. The public Top 10 is shared across devices and starts fresh after the private playtest. Shift unlocks, personal bests and sound preferences stay in your browser. If you saved a score in the initial phone release, look under **Top 10 → This device** for it. Staff can use the [private online desk](https://arcade.goatlips.com/desk) to review registrations and scores after signing in with the owner account.
+After clearing Open Mic online, tap **Next shift** to register your score or skip straight to Pub Jam. A registered Open Mic score below the Top 10 stays private. You can also save a qualifying result directly with **Register my score**. The public Top 10 is shared across devices and starts fresh after the private playtest. Shift unlocks, personal bests and sound preferences stay in your browser. If you saved a score in the initial phone release, look under **Top 10 → This device** for it. Staff can use the [private online desk](https://arcade.goatlips.com/desk) to review registrations and scores after signing in with the owner account.
 
 **On this Mac**, double-click [Play Goat Lips.command](Play%20Goat%20Lips.command). It opens the game in your default browser. Keep its Terminal window open while playing. If the server is already running, [open the game here](http://127.0.0.1:4317/). The shared edition includes registration, score verification and the Top 10 database.
 
@@ -18,9 +18,9 @@ Save a qualifying result with **Register your high score**. The public Top 10 is
 
 | Shift | Room | Time | One star | Two stars | Three stars |
 | --- | --- | --- | --- | --- | --- |
-| Open Mic | Covered deck | 45 seconds | $170 | $360 | $560 |
-| Pub Jam | Pub room | 60 seconds | $230 | $560 | $950 |
-| Headliner | Main stage | 60 seconds | $260 | $600 | $1,200 |
+| Open Mic | Covered deck | 45 seconds | $120 | $250 | $400 |
+| Pub Jam | Pub room | 60 seconds | $150 | $340 | $520 |
+| Headliner | Main stage | 60 seconds | $160 | $360 | $600 |
 | Encore | Fire pit | Three walkouts | — | — | — |
 
 Tap a dish or press **1–5** to match a picture. The clock starts with your first correct choice. Finish any order in any sequence. If two guests want the same thing, the guest with less patience gets it first. Speed and streaks earn bigger tips. A miss starts at $3 and takes 1.5 seconds off the most urgent guest’s patience. Repeated misses cost more.

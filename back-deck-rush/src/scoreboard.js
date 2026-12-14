@@ -140,16 +140,25 @@
     let scoreLink = ''
     let challenge = house?.challenge || example
     const find = selector => panel.querySelector(selector)
+    // Keep only public standings in memory. A stale snapshot can be displayed
+    // while reconnecting, but never determines whether a score can be saved.
+    const lastBoards = new Map()
 
     function resetPlayer() {
       session = null
       guest = false
       final = null
+      signup = null
       pendingStart++
     }
     function enter(level) {
       if (!house) return launch(level)
-      if (session && session.expires < Date.now()) resetPlayer()
+      if (session && session.expires < Date.now()) session = null
+      // Only intercept the Open Mic results button, never a room chosen
+      // from Shifts, a replay, a practice game, or a later transition.
+      if (level === 2 && house.verifiedJoin && panel.classList.contains('results') &&
+          final?.run.ticket && final.run.shift.level === 1 && final.run.shift.stars > 0 &&
+          !session && !guest && !final.entry) return register(1, true, level)
       if (!session && !guest && !house.quickStart) return register(level)
       begin(level)
     }
@@ -167,18 +176,22 @@
           <div class="actions">${action('reconnect-' + level,'Try again','gold')}${action('solo-' + level,'Practice')}</div>`)
       }
     }
-    function register(level, completed = false) {
+    function register(level, completed = false, next = 0) {
       const scoreEmailShown = completed && final?.run.thankYou === true
-      signup = { level, completed, scoreEmailShown }
+      signup = { level, completed, scoreEmailShown, next }
       const offer = house.shirtOffer && clubActive(challenge)
       const combined = completed && house.verifiedJoin
       const heading = completed ? shifts[level-1] + ' · ' + money(final.run.shift.tips) + ' in tips' : 'Goat Lips • Pensacola'
-      dialog('join', heading, completed ? 'Register your score' : 'Join the game', `
+      const title = next ? '<span class="next-invite">Before the next shift,</span> register your score!' :
+        completed ? 'Register your score' : 'Join the game'
+      const submit = combined ? 'Register my score' : completed ? 'Continue to my score' : 'Join & play'
+      const skip = next ? 'Skip & play Pub Jam' : completed ? 'Back to results' : 'Play as a guest'
+      dialog('join', heading, title, `
         <p class="challenge${offer ? ' tee-offer' : ''}">${icon(offer ? 'tee' : 'trophy')}<span>${challengeLine(challenge)}</span></p>
         <form id="player-form" autocomplete="on">
           ${combined ? `<label>Public nickname<input name="nickname" autocomplete="off" placeholder="Nickname" maxlength="16" required autocorrect="off" value="${esc(final.name)}"></label>` : ''}
           <label>${combined ? 'Name (private)' : 'Name'}<input name="name" autocomplete="name" placeholder="Your name" maxlength="90" required></label>
-          <label>Email<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required></label>
+          <label>${scoreEmailShown ? 'Email for your score receipt' : 'Email'}<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required></label>
           <label>Phone<input name="phone" type="tel" autocomplete="tel" placeholder="(850) 555-0123" maxlength="26" required></label>
           <label>How well do you know Goat Lips?
             <select name="visit" required><option value="">Choose one</option>
@@ -190,12 +203,11 @@
               ${shirtSizes.map(size => `<option>${esc(size)}</option>`).join('')}
             </select>
           </label>` : ''}
-          <label class="permission"><input type="checkbox" name="emailUpdates" checked><span>I’m cool with Goat Lips emailing me from time to time.</span></label>
-          <p class="entry-note" id="entry-note">${scoreEmailShown ? 'We’ll email your first score once. ' : ''}We save your details for the game and prizes. Your nickname and score may appear on the board and Facebook.</p>
+          <label class="permission"><input type="checkbox" name="emailUpdates" checked><span>I’m cool with Goat Lips emailing me occasionally.</span></label>
           <p class="problem" role="alert" hidden></p>
-          <div class="actions"><button type="submit" aria-describedby="entry-note" class="key gold">${combined ? 'Register my high score' : completed ? 'Continue to my score' : 'Join & play'}</button></div>
+          <div class="actions"><button type="submit" class="key gold">${submit}</button></div>
         </form>
-        <button class="clue join-skip" type="button" data-action="guest">${completed ? 'Back to results' : 'Play as a guest'}</button>`)
+        <button class="clue join-skip" type="button" data-action="guest">${skip}</button>`, completed ? 'Back to results' : 'Close')
       if (challenge.prize && !completed && !challenge.winner) {
         const notice = find('.challenge span')
         readBoard(challenge.level, true).then(() => {
@@ -232,6 +244,8 @@
       const save = form.querySelector('button')
       if (save.disabled) return
       save.disabled = true
+      find('.join-skip').disabled = true
+      find('.dismiss').disabled = true
       form.querySelector('.problem').hidden = true
       const buttonText = save.textContent
       save.textContent = 'Registering…'
@@ -241,25 +255,59 @@
         session = { player: reply.player, expires: Date.now() + 30 * 60000 }
         guest = false
         form.reset()
-        if (signup.completed) {
-          showResults()
-          // Keep the public alias separate from the encrypted entry. A failed
-          // score request can be retried without entering private details again.
-          const nickname = find('#nickname')
-          if (combined && nickname) await submitName(nickname)
-        } else begin(signup.level)
+        if (!signup.completed) return begin(signup.level)
+        if (!combined) return showResults()
+        // Saving from Next shift works even if the public standings have
+        // not arrived. A lost score reply only needs a nickname retry.
+        final.registered = true
+        final.nextOnSave = signup.next
+        save.textContent = 'Saving score…'
+        await saveScore(final)
+        if (!form.isConnected) return
+        if (final.entry) chime()
+        if (signup.next && final.entry) return begin(signup.next)
+        showResults()
+        find('[data-action=share-score]')?.focus({ preventScroll:true })
       } catch (err) {
+        if (!form.isConnected) return
+        if (combined && final.registered) {
+          if (err.status === 401) session = null
+          showResults()
+          const nickname = find('#nickname')
+          if (nickname) problem(nickname, err.message + ' Your contact details are already saved.')
+          return
+        }
         problem(form, err.message)
         save.disabled = false
+        find('.join-skip').disabled = false
+        find('.dismiss').disabled = false
         save.textContent = buttonText
       }
     }
 
-    async function readBoard(level, shared) {
+    async function readBoard(level, shared, container) {
       if (!shared) return localTop(level)
-      const data = await api('board/' + level)
-      challenge = data.challenge
-      return data.rows
+      const previous = lastBoards.get(level)
+      // Retry a dropped read once. Never replay a registration or a score.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const data = await api('board/' + level)
+          if (!Array.isArray(data.rows) || !data.challenge) throw new Error('Incomplete leaderboard')
+          if (container && !container.isConnected) return
+          // A score saved or a newer read completed while this request was in flight.
+          if (lastBoards.get(level) !== previous) return lastBoards.get(level).rows
+          challenge = data.challenge
+          lastBoards.set(level, { rows:data.rows, at:Date.now() })
+          return data.rows
+        } catch (err) {
+          if (attempt || (err.status && err.status < 500 && err.status !== 408)) {
+            throw new Error('Couldn’t check the Top 10. Please try again.')
+          }
+          if (container?.isConnected) boardStatus('Reconnecting…')
+          await new Promise(resolve => setTimeout(resolve, 450))
+          if (container && !container.isConnected) return
+        }
+      }
     }
 
     function displayBoard(level = 1, results = false, device = false) {
@@ -274,70 +322,104 @@
         <div class="board-tabs" role="group" aria-label="Choose shift">${shifts.map((title,i) =>
           `<button type="button" data-action="board-${i+1}" aria-pressed="${level===i+1}">${title}</button>`).join('')}</div>
         <div class="ranks" aria-live="polite"><p class="footnote">Checking scores…</p></div>
+        <p class="board-status" role="status" hidden></p>
         <div class="board-base"></div>
         <div class="bottom-pair">
           ${switchable ? action('switch-board',shared ? 'This device' : 'House scores','plain','trophy')
-            : action('refresh-board','Refresh','plain','restart')}
+            : action('refresh-board','<span>Refresh</span>','plain','restart')}
           ${action('back', fromResults ? 'Results' : 'Main menu','plain',fromResults ? 'trophy' : 'home')}
         </div>`)
       const container = find('.ranks')
+      const saved = shared && lastBoards.get(level)
+      if (saved) {
+        drawRows(container, level, shared, saved.rows)
+        boardStatus('Updating scores…')
+      }
       updateBoard(container, level, shared)
     }
+    function boardStatus(message, retry = false) {
+      const line = find('.board-status')
+      line.hidden = !message
+      line.textContent = message
+      const refresh = find('[data-action=refresh-board] span')
+      if (refresh) refresh.textContent = retry ? 'Try again' : 'Refresh'
+      else if (retry) line.insertAdjacentHTML('beforeend',
+        ' <button class="clue" type="button" data-action="retry-board">Try again</button>')
+    }
+    function retryBoard() {
+      const container = find('.ranks')
+      if (!container || deviceBoard || !house || container.updating) return
+      clearTimeout(refreshTimer)
+      boardStatus('Reconnecting…')
+      updateBoard(container, currentLevel, true)
+    }
+    window.addEventListener('online', retryBoard)
     async function updateBoard(container, level, shared) {
-      if (!container.isConnected) return
+      if (!container.isConnected || container.updating) return
+      container.updating = true
       try {
-        const rows = await readBoard(level, shared)
+        const rows = await readBoard(level, shared, container)
         if (!container.isConnected) return
-        const active = shared ? challenge : example
-        const message = challengeLine(active)
-        // Leave the current list intact if nothing changed. This keeps a
-        // focused button and the viewer's scroll position stable on refresh.
-        if (message === container.message && JSON.stringify(rows) === JSON.stringify(container.rows)) return
-        const oldIndex = Array.from(container.querySelectorAll('button')).indexOf(document.activeElement)
-        const oldId = container.rows?.[oldIndex]?.id
-        container.innerHTML = rows.length ? `<ol class="score-list">${rows.map((entry,i) => `
-          <li><button type="button" class="score-row ${final?.entry?.id === entry.id ? 'mine' : ''}"
-            data-action="open-card-${i}" aria-label="${esc(entry.name)}, number ${i+1}, ${money(entry.tips)}. View scorecard">
-            <span class="rank-number">${i === 0 ? icon('trophy') : i+1}</span><span class="alias">${esc(entry.name)}</span>
-            <span class="served">${entry.served} served</span><strong>${money(entry.tips)}</strong>
-          </button></li>`).join('')}</ol>`
-          : `<div class="empty-board">${icon('trophy')}<strong>First spot’s open!</strong><p>Finish ${shifts[level-1]} and save your score.</p></div>`
-        container.rows = rows
-        container.message = message
-        find('.board-base').innerHTML = `<p class="challenge"><span>${message}
-          ${clubActive(active) ? '<a class="club-shop" href="https://shop.goatlips.com/" target="_blank" rel="noopener noreferrer">See the 600 Club tee ↗</a>' : ''}</span></p>`
-        if (oldId) {
-          const index = rows.findIndex(row => row.id === oldId)
-          const button = container.querySelectorAll('button')[index] || find('.board-tabs [aria-pressed=true]')
-          button.focus({ preventScroll:true })
-        }
-        if (!canSave && !shared) panel.querySelector('.eyebrow').textContent = 'This session only'
-      } catch (err) {
-        if (container.isConnected) {
-          container.message = null
-          if (container.rows) find('.board-base').textContent = 'Showing the last scores. Reconnecting…'
-          else container.textContent = err.message
-        }
+        boardStatus('')
+        drawRows(container, level, shared, rows)
+      } catch {
+        if (!container.isConnected) return
+        const saved = lastBoards.get(level)
+        if (!container.rows) container.replaceChildren()
+        const when = saved && new Date(saved.at).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' })
+        boardStatus(when ? 'Showing scores from ' + when + '. Reconnecting…'
+          : 'Couldn’t load these scores. We’ll retry automatically.', true)
       } finally {
+        container.updating = false
         if (shared && container.isConnected) {
           refreshTimer = setTimeout(() => updateBoard(container, level, shared), 15000)
         }
       }
     }
+    function drawRows(container, level, shared, rows) {
+      const active = shared ? challenge : example
+      const message = challengeLine(active)
+      // Leave the current list intact if nothing changed. This keeps a
+      // focused button and the viewer's scroll position stable on refresh.
+      if (message === container.message && JSON.stringify(rows) === JSON.stringify(container.rows)) return
+      const oldIndex = Array.from(container.querySelectorAll('button')).indexOf(document.activeElement)
+      const oldId = container.rows?.[oldIndex]?.id
+      container.innerHTML = rows.length ? `<ol class="score-list">${rows.map((entry,i) => `
+        <li><button type="button" class="score-row ${final?.entry?.id === entry.id ? 'mine' : ''}"
+          data-action="open-card-${i}" aria-label="${esc(entry.name)}, number ${i+1}, ${money(entry.tips)}. View scorecard">
+          <span class="rank-number">${i === 0 ? icon('trophy') : i+1}</span><span class="alias">${esc(entry.name)}</span>
+          <span class="served">${entry.served} served</span><strong>${money(entry.tips)}</strong>
+        </button></li>`).join('')}</ol>`
+        : `<div class="empty-board">${icon('trophy')}<strong>First spot’s open!</strong><p>Finish ${shifts[level-1]} and save your score.</p></div>`
+      container.rows = rows
+      container.message = message
+      find('.board-base').innerHTML = `<p class="challenge"><span>${message}
+        ${clubActive(active) ? '<a class="club-shop" href="https://shop.goatlips.com/" target="_blank" rel="noopener noreferrer">See the 600 Club tee ↗</a>' : ''}</span></p>`
+      if (oldId) {
+        const index = rows.findIndex(row => row.id === oldId)
+        const button = container.querySelectorAll('button')[index] || find('.board-tabs [aria-pressed=true]')
+        button.focus({ preventScroll:true })
+      }
+      if (!canSave && !shared) panel.querySelector('.eyebrow').textContent = 'This session only'
+    }
 
     function completed(run) {
-      final = { run, rows:null, entry:null, loading:false, error:'', name:'', saving:false, clubCode:'' }
+      final = { run, rows:null, entry:null, loading:false, error:'', name:session?.alias || '',
+        saving:false, registered:false, nextOnSave:0, clubCode:'' }
     }
     async function checkPosition() {
       const result = final
       if (!result || result.loading) return
       result.loading = true
       try {
-        result.rows = await readBoard(result.run.shift.level, !!result.run.ticket)
+        const rows = await readBoard(result.run.shift.level, !!result.run.ticket)
+        if (result.entry || result.registered) return
+        result.rows = rows
         result.error = ''
-      } catch (err) { result.error = err.message }
-      result.loading = false
-      if (result === final) renderPlacement()
+      } catch (err) {
+        if (!result.registered) result.error = err.message
+      } finally { result.loading = false }
+      if (result === final && !result.registered) renderPlacement()
     }
     function renderPlacement() {
       const block = find('#placement')
@@ -347,6 +429,10 @@
       const shared = !!run.ticket
       if (tips <= 0) { block.hidden = true; return }
       if (entry) {
+        if (entry.distinction === 'private') {
+          block.innerHTML = '<div class="saved-place"><strong>Score saved privately</strong><p>Ready for Pub Jam!</p></div>'
+          return
+        }
         const result = entry.distinction === 'prize' ? 'You won ' + esc(challenge.prize) + '!'
           : final.clubCode ? 'Welcome to the 600 Club!' : entry.distinction === 'record' ? 'New record!' : 'You made the Top 10!'
         block.innerHTML = `<div class="saved-place"><strong>${result}</strong>
@@ -358,27 +444,27 @@
           ${action('share-score','Share on Facebook','facebook','facebook')}`
         return
       }
-      if (error) {
+      if (error && !final.registered) {
         block.innerHTML = `<p class="problem">${esc(error)}</p><button class="clue" type="button" data-action="check-score">Try again</button>`
         return
       }
-      if (!rows) {
+      if (!rows && !final.registered) {
         block.textContent = 'Checking the Top 10…'
         checkPosition()
         return
       }
-      const place = rank(rows, tips)
+      const place = rows && rank(rows, tips)
       const qualifies = shared && clubActive(challenge) && level === challenge.level && tips >= challenge.goal
-      if (!place && !qualifies) {
+      if (!place && !qualifies && !final.registered) {
         block.innerHTML = `<p class="cutoff">${money(rows[limit - 1].tips + 1)} would make the ${shifts[level-1]} Top 10.</p>`
         return
       }
       const badge = place ? `<strong>${icon('trophy')} #${place} · ${shared ? boardTitle(level) : 'Top 10 on this device'}</strong>`
-        : `<strong>${icon('tee')} 600 Club · Encore</strong>`
+        : qualifies ? `<strong>${icon('tee')} 600 Club · Encore</strong>` : '<strong>Save your score</strong>'
       if (shared && (!session || session.expires < Date.now())) {
         const offer = house.shirtOffer && clubOffer(challenge, level, tips)
         block.innerHTML = badge + (offer ? `<p class="prize-callout">${offer}</p>` : '') +
-          action('join-score',qualifies ? 'Join the 600 Club' : 'Register your high score',offer ? 'gold' : 'plain')
+          action('join-score',qualifies ? 'Join the 600 Club' : 'Register my score',offer ? 'gold' : 'plain')
         return
       }
       block.innerHTML = badge + (qualifies ? `<p class="prize-callout">${clubOffer(challenge,level,tips)}</p>` : '') + `
@@ -391,6 +477,21 @@
           <p class="problem" role="alert" hidden></p>
         </form>`
     }
+    async function saveScore(result) {
+      const { ticket, moves, ticks, shift } = result.run
+      const name = result.name
+      const reply = ticket ? await api('score', { ticket, moves, ticks, player:session?.player, name })
+        : localSubmit(name, shift)
+      if (result !== final) return
+      if (reply.challenge) challenge = reply.challenge
+      result.clubCode = reply.clubCode || ''
+      result.entry = reply.entry
+      result.rows = reply.rows
+      result.error = ''
+      result.registered = false
+      if (session && reply.entry) session.alias = name
+      if (ticket) lastBoards.set(shift.level, { rows:reply.rows, at:Date.now() })
+    }
     async function submitName(form) {
       const result = final
       if (!result || result.entry || result.saving) return
@@ -399,16 +500,13 @@
       result.name = name
       result.saving = true
       form.querySelector('button').disabled = true
-      const { ticket, moves, ticks, shift } = result.run
       try {
-        const reply = ticket ? await api('score', { ticket, moves, ticks, player:session?.player, name })
-          : localSubmit(name, shift)
+        await saveScore(result)
         if (result !== final) return
-        if (reply.challenge) challenge = reply.challenge
-        result.clubCode = reply.clubCode || ''
-        result.entry = reply.entry
-        result.rows = reply.rows
-        if (reply.entry && form.isConnected) chime()
+        if (result.entry && form.isConnected) {
+          chime()
+          if (result.nextOnSave) return begin(result.nextOnSave)
+        }
         renderPlacement()
         find('[data-action=share-score]')?.focus({ preventScroll:true })
       } catch (err) {
@@ -551,6 +649,7 @@
         if (fromResults) showResults()
         else close()
       } else if (modal === 'join' || modal === 'connecting') {
+        if (modal === 'join' && find('#player-form button')?.disabled) return true
         pendingStart++
         cancelStart()
       } else return false
@@ -562,6 +661,7 @@
       else if (id.startsWith('solo-')) launch(Number(id.slice(5)))
       else if (id.startsWith('open-card-')) shareCard(find('.ranks').rows[Number(id.slice(10))], currentLevel)
       else if (id === 'switch-board') displayBoard(currentLevel, false, !deviceBoard)
+      else if (id === 'retry-board' || (id === 'refresh-board' && house && !deviceBoard)) retryBoard()
       else if (id === 'refresh-board') displayBoard(currentLevel, fromResults, deviceBoard)
       else if (id === 'results-board') displayBoard(final.run.shift.level, true)
       else if (id === 'share-score') shareCard(final.entry)
@@ -572,7 +672,8 @@
       else if (id === 'join-score') register(final.run.shift.level, true)
       else if (id === 'check-score') checkPosition()
       else if (id === 'guest') {
-        if (signup.completed) showResults()
+        if (signup.next) { guest = true; begin(signup.next) }
+        else if (signup.completed) showResults()
         else { guest = true; begin(signup.level) }
       }
       else return false

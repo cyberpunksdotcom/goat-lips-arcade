@@ -1,10 +1,12 @@
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium, webkit, firefox } from 'playwright'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gameServer } from '../server/http.mjs'
+import { play } from '../arcade/home.mjs'
 
 const source = new URL('../index.html', import.meta.url).href
 const bundle = new URL('../Goat Lips - Back Deck Rush.html', import.meta.url).href
@@ -452,7 +454,7 @@ test('two clients use one board, private sign-up, public score, winner and Faceb
   await phone.fill('850 555 0199')
   assert.equal(await phone.inputValue(), '(850) 555-0199')
   await page.selectOption('[name=visit]', '0')
-  const updates = page.getByRole('checkbox', {name:'I’m cool with Goat Lips emailing me from time to time.'})
+  const updates = page.getByRole('checkbox', {name:'I’m cool with Goat Lips emailing me occasionally.'})
   assert.equal(await page.locator('#player-form input[type=checkbox]').count(),1)
   assert.ok(await updates.isChecked())
   assert.equal(await updates.getAttribute('required'),null)
@@ -501,4 +503,192 @@ test('two clients use one board, private sign-up, public score, winner and Faceb
   assert.ok(await other.isVisible('.panel.results'))
   await other.keyboard.press('Escape')
   assert.ok(await other.isVisible('#start'))
+})
+
+// Render the real hosted settings into the portable build. The browser is
+// offline and all score requests stay in this disposable fixture.
+async function arcade(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'goat-arcade-'))
+  t.after(() => rmSync(dir, { recursive:true, force:true }))
+  const html = await play(new Request('https://arcade.test/'), readFileSync(new URL(bundle), 'utf8'))
+  const path = join(dir, 'index.html')
+  writeFileSync(path, await html.text())
+  return open(t, { file:pathToFileURL(path).href, virtual:true, touch:true, viewport:{width:390,height:844}, init:()=>{
+    const fake = window.fake = { reads:0, failures:[], posts:[], full:true, dropScore:false }
+    window.fetch = async (path, options) => {
+      const challenge = window.GoatRecords.club
+      const rows = fake.full ? Array.from({length:10}, (_,i)=>({
+        id:'leader'+i, level:1, served:39, tips:950-i, name:'Leader '+i,
+      })) : []
+      if (path.startsWith('/api/board/')) {
+        fake.reads++
+        const failure = fake.failures.shift()
+        if (failure === 'hold') await new Promise(resolve=>{ fake.release = resolve })
+        if (failure === 'network') throw new TypeError('Connection reset')
+        if (failure === 'invalid') return new Response('Unreadable')
+        if (failure) return Response.json({ error:'Service unavailable' },{ status:failure })
+        return Response.json({ rows:path==='/api/board/1' ? rows : [], challenge })
+      }
+      const data = JSON.parse(options.body)
+      fake.posts.push({path,data})
+      if (path === '/api/run') return Response.json({ seed:3733, ticket:'shift'+data.level, thankYou:true })
+      if (path === '/api/player') return Response.json({ player:'fake-player' })
+      if (path !== '/api/score') throw new TypeError('Unexpected request')
+      if (fake.dropScore) { fake.dropScore = false; throw new TypeError('Lost reply') }
+      const entry = { id:'own', name:data.name, level:1, tips:630, served:34,
+        place:fake.full ? 11 : 1, distinction:fake.full ? 'private' : '' }
+      return Response.json({ entry, rows:fake.full ? rows : [entry], challenge })
+    }
+  }})
+}
+async function serveShift(page) {
+  await page.waitForSelector('.dish.suggest')
+  await page.evaluate(()=>{
+    for(let frame=0;frame<360 && !document.querySelector('.results');frame++){
+      const item = document.querySelector('.guest:not(.leaving) [data-need]')
+      if(item) document.querySelector('.dish[data-item="'+item.dataset.need+'"]').click()
+      window.elapse(240)
+    }
+  })
+  assert.ok(await page.isVisible('.results'))
+  assert.equal(await page.locator('#player-form').count(),0)
+}
+async function fillRegistration(page) {
+  await page.fill('[name=nickname]', 'Bay Fan')
+  await page.fill('[name=name]', 'Private Guest')
+  await page.fill('[name=email]', 'example@example.test')
+  await page.fill('[name=phone]', '8505550154')
+  await page.selectOption('[name=visit]', '3')
+  await page.uncheck('[name=emailUpdates]')
+  await page.tap('#player-form button')
+}
+
+test('the Top 10 recovers from dropped reads, keeps known scores and retries on reconnect', async t=>{
+  const page = await arcade(t)
+  await page.evaluate(()=>{ fake.failures=['network'] })
+  await page.tap('#scores')
+  await page.waitForSelector('.score-row')
+  assert.equal(await page.evaluate(()=>fake.reads),2)
+  assert.equal(await page.locator('.score-row').count(),10)
+  await page.evaluate(()=>{ fake.failures=[503,'invalid'] })
+  await page.tap('[data-action=refresh-board]')
+  const retry = page.getByRole('button',{name:'Try again'})
+  await retry.waitFor()
+  assert.equal(await page.locator('.score-row').count(),10)
+  assert.match(await page.innerText('.board-status'),/Showing scores from/)
+  await page.evaluate(()=>{ fake.full=false; dispatchEvent(new Event('online')) })
+  await page.waitForSelector('.empty-board')
+  assert.equal(await page.isVisible('.board-status'),false)
+  await page.evaluate(()=>{ fake.failures=[503,503] })
+  await page.tap('[data-action=board-2]')
+  await retry.waitFor()
+  assert.equal(await page.locator('.score-row,.empty-board').count(),0)
+  assert.doesNotMatch(await page.innerText('#panel'),/offline/i)
+  await retry.tap()
+  await page.waitForSelector('.empty-board')
+  assert.equal(await page.evaluate(()=>fake.reads),8)
+  assert.deepEqual(await page.evaluate(()=>fake.posts),[])
+})
+
+test('Next shift prompts on a full Open Mic board, saves once, then remembers the player', async t=>{
+  const page = await arcade(t)
+  await page.tap('#start')
+  await serveShift(page)
+  assert.ok(await page.isVisible('.cutoff'))
+  const score = await page.innerText('.total')
+  await page.tap('[data-action=level-2]')
+  assert.ok((await page.innerText('.join .eyebrow')).includes(score.split(' ')[0]))
+  assert.match(await page.textContent('#headline'),/Before the next shift,\s*register your score!/)
+  const consent = page.getByRole('checkbox',{name:'I’m cool with Goat Lips emailing me occasionally.'})
+  assert.equal(await consent.isChecked(),true)
+  assert.equal(await consent.getAttribute('required'),null)
+  assert.equal(await page.locator('#entry-note,[aria-describedby=entry-note]').count(),0)
+  assert.doesNotMatch(await page.innerText('#player-form'),/email your first score|from time to time/)
+  assert.equal(await page.getByLabel('Email for your score receipt').count(),1)
+  assert.equal(await page.textContent('#player-form button'),'Register my score')
+  assert.equal(await page.innerText('.join-skip'),'Skip & play Pub Jam')
+  await fillRegistration(page)
+  await page.waitForSelector('.dish.suggest')
+  assert.equal(await page.textContent('#level-title'),'Pub Jam')
+  const posts = await page.evaluate(()=>fake.posts)
+  assert.deepEqual(posts.map(x=>x.path),['/api/run','/api/player','/api/score','/api/run'])
+  const form=posts[1].data, submission=posts[2].data
+  assert.equal(form.emailUpdates,false)
+  assert.equal(form.scoreEmailShown,true)
+  assert.equal(form.visit,3)
+  assert.equal(submission.name,'Bay Fan')
+  assert.equal(submission.player,'fake-player')
+  assert.equal(submission.ticket,form.ticket)
+  assert.deepEqual(submission.moves,form.moves)
+  assert.doesNotMatch(JSON.stringify(submission),/Private Guest|example@|0154/)
+  await serveShift(page)
+  assert.equal(await page.inputValue('#nickname input'),'Bay Fan')
+  assert.doesNotMatch(await page.evaluate(()=>document.body.innerText+JSON.stringify(localStorage)),/Private Guest|example@|0154/)
+  await page.tap('[data-action=level-3]')
+  await page.waitForSelector('.dish.suggest')
+  assert.equal(await page.textContent('#level-title'),'Headliner')
+  assert.equal(await page.evaluate(()=>fake.posts.filter(p=>p.path==='/api/player').length),1)
+})
+
+test('players can close the prompt or go straight to Pub Jam with no registration', async t=>{
+  const page = await arcade(t)
+  await page.tap('#start')
+  await serveShift(page)
+  await page.tap('[data-action=level-2]')
+  await page.tap('.dismiss')
+  assert.ok(await page.isVisible('.results'))
+  await page.tap('[data-action=level-2]')
+  await page.tap('.join-skip')
+  await page.waitForSelector('.dish.suggest')
+  assert.equal(await page.textContent('#level-title'),'Pub Jam')
+  assert.deepEqual(await page.evaluate(()=>fake.posts.map(x=>x.path)),['/api/run','/api/run'])
+})
+
+test('Next shift registration can finish while the standings are still loading', async t=>{
+  const page = await arcade(t)
+  await page.evaluate(()=>{ fake.failures=['hold'] })
+  await page.tap('#start')
+  await serveShift(page)
+  assert.match(await page.innerText('#placement'),/Checking the Top 10/)
+  await page.tap('[data-action=level-2]')
+  await fillRegistration(page)
+  await page.waitForSelector('.dish.suggest')
+  await page.evaluate(()=>fake.release())
+  assert.equal(await page.textContent('#level-title'),'Pub Jam')
+  assert.equal(await page.locator('#player-form').count(),0)
+  assert.deepEqual(await page.evaluate(()=>fake.posts.map(x=>x.path)),['/api/run','/api/player','/api/score','/api/run'])
+})
+
+test('a lost score reply allows a nickname retry without repeating contact registration', async t=>{
+  const page = await arcade(t)
+  await page.evaluate(()=>{ fake.dropScore=true })
+  await page.tap('#start')
+  await serveShift(page)
+  await page.tap('[data-action=level-2]')
+  await fillRegistration(page)
+  await page.waitForSelector('#nickname .problem')
+  assert.match(await page.innerText('#nickname .problem'),/details are already saved/)
+  assert.equal(await page.inputValue('#nickname input'),'Bay Fan')
+  assert.deepEqual(await page.evaluate(()=>fake.posts.map(x=>x.path)),['/api/run','/api/player','/api/score'])
+  await page.tap('#nickname button')
+  await page.waitForSelector('.dish.suggest')
+  assert.equal(await page.textContent('#level-title'),'Pub Jam')
+  assert.deepEqual(await page.evaluate(()=>fake.posts.map(x=>x.path)),
+    ['/api/run','/api/player','/api/score','/api/score','/api/run'])
+})
+
+test('registering directly on results still shows the saved score and bypasses a second invitation', async t=>{
+  const page = await arcade(t)
+  await page.evaluate(()=>{ fake.full=false })
+  await page.tap('#start')
+  await serveShift(page)
+  assert.equal(await page.textContent('[data-action=join-score]'),'Register my score')
+  await page.tap('[data-action=join-score]')
+  assert.equal(await page.textContent('#player-form button'),'Register my score')
+  await fillRegistration(page)
+  await page.waitForSelector('[data-action=share-score]')
+  await page.tap('[data-action=level-2]')
+  await page.waitForSelector('.dish.suggest')
+  assert.equal(await page.textContent('#level-title'),'Pub Jam')
+  assert.deepEqual(await page.evaluate(()=>fake.posts.map(x=>x.path)),['/api/run','/api/player','/api/score','/api/run'])
 })

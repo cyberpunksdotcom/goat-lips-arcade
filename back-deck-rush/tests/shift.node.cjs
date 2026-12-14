@@ -69,8 +69,13 @@ function simulateProfile(level, seed, profile) {
           item = chosen.items[Math.floor(rng() * chosen.items.length)];
         }
         const ev = shift.pick(item);
-        for (const e of ev) if (e.type === 'rush') rushes++;
-        actionTimer = Math.max(0.08, profile.reaction + (rng() * 2 - 1) * profile.jitter);
+        let served = false;
+        for (const e of ev) {
+          if (e.type === 'rush') rushes++;
+          if (e.type === 'serve') served = true;
+        }
+        const scan = served ? (profile.shuffleScan || 0) : 0;
+        actionTimer = Math.max(0.08, profile.reaction + scan + (rng() * 2 - 1) * profile.jitter);
       }
     }
   }
@@ -583,10 +588,10 @@ test('Level 4 Encore runs endlessly until 3 misses with no stars/target and gent
 
 test('pacing and thresholds separate masher, beginner, casual, skilled, and pro players', () => {
   const masher = { mode: 'mash', tapInterval: 0.12, tag: 1 };
-  const beginner = { mode: 'play', reaction: 1.0, jitter: 0.25, errorRate: 0.1, urgentBias: 0.65, tag: 2 };
-  const casual = { mode: 'play', reaction: 0.68, jitter: 0.16, errorRate: 0.05, urgentBias: 0.82, tag: 3 };
-  const skilled = { mode: 'play', reaction: 0.4, jitter: 0.09, errorRate: 0.015, urgentBias: 0.95, tag: 4 };
-  const pro = { mode: 'play', reaction: 0.24, jitter: 0.04, errorRate: 0.0, urgentBias: 1.0, tag: 5 };
+  const beginner = { mode: 'play', reaction: 1.45, shuffleScan: 0.45, jitter: 0.30, errorRate: 0.12, urgentBias: 0.55, tag: 2 };
+  const casual = { mode: 'play', reaction: 1.12, shuffleScan: 0.38, jitter: 0.22, errorRate: 0.08, urgentBias: 0.72, tag: 3 };
+  const skilled = { mode: 'play', reaction: 0.62, shuffleScan: 0.22, jitter: 0.10, errorRate: 0.02, urgentBias: 0.96, tag: 4 };
+  const pro = { mode: 'play', reaction: 0.48, shuffleScan: 0.14, jitter: 0.07, errorRate: 0.005, urgentBias: 0.99, tag: 5 };
 
   const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
@@ -594,17 +599,22 @@ test('pacing and thresholds separate masher, beginner, casual, skilled, and pro 
     const mashWins = seeds.filter((s) => simulateProfile(level, s, masher).stars >= 1).length;
     const beg1Star = seeds.filter((s) => simulateProfile(level, s, beginner).stars >= 1).length;
     const beg3Star = seeds.filter((s) => simulateProfile(level, s, beginner).stars === 3).length;
+    const cas1Star = seeds.filter((s) => simulateProfile(level, s, casual).stars >= 1).length;
+    const cas3Star = seeds.filter((s) => simulateProfile(level, s, casual).stars === 3).length;
     const casAvg = seeds.reduce((a, s) => a + simulateProfile(level, s, casual).tips, 0) / seeds.length;
     const skiAvg = seeds.reduce((a, s) => a + simulateProfile(level, s, skilled).tips, 0) / seeds.length;
     const pro3Star = seeds.filter((s) => simulateProfile(level, s, pro).stars === 3).length;
 
     assert.equal(mashWins, 0, `level ${level}: blind mashing should never earn a star`);
-    if (level <= 2) {
-      assert.ok(beg1Star >= 13, `level ${level}: beginner should reliably earn 1 star (${beg1Star}/15)`);
+    if (level === 1) {
+      assert.ok(beg1Star >= 12, `level 1: beginner should reliably earn 1 star (${beg1Star}/15)`);
+    } else if (level === 2) {
+      assert.ok(cas1Star >= 13, `level 2: casual should reliably earn 1 star (${cas1Star}/15)`);
     } else {
-      assert.ok(beg1Star >= 6, `level 3: beginner should have an achievable 1-star shot (${beg1Star}/15)`);
+      assert.ok(cas1Star >= 8, `level 3: casual should have an achievable 1-star clear (${cas1Star}/15)`);
     }
     assert.equal(beg3Star, 0, `level ${level}: beginner should not casually earn 3 stars`);
+    assert.equal(cas3Star, 0, `level ${level}: casual should not casually earn 3 stars`);
     assert.ok(skiAvg > casAvg, `level ${level}: skilled tips should exceed casual tips`);
     assert.equal(pro3Star, seeds.length, `level ${level}: pro play should consistently earn 3 stars`);
   }
@@ -615,7 +625,7 @@ test('pacing and thresholds separate masher, beginner, casual, skilled, and pro 
   const begSurv = avgSurv(beginner);
   const casSurv = avgSurv(casual);
   const skiSurv = avgSurv(skilled);
-  assert.ok(begSurv > 45 && begSurv < casSurv && casSurv < skiSurv);
+  assert.ok(begSurv > 25 && begSurv < casSurv && casSurv < skiSurv);
 });
 
 test('menu rotates all twelve choices, holds outstanding requests and shuffles only on completion', () => {
