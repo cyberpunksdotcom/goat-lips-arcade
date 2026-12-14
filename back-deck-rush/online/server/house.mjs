@@ -247,6 +247,31 @@ export async function thankPlayer(env, scoreId, delivery = {}) {
   return state
 }
 
+// Used by the signed-in desk only. One row per registration, with all the
+// public nicknames and scores that belong to that particular submission.
+export async function registrationPage(env,selected=season,page=1) {
+  const {box} = privateKeys(env)
+  const limit=25
+  const offset=(Number.isSafeInteger(page) && page>0 && page<=100000 ? page-1 : 0)*limit
+  const {results}=await env.DB.prepare(`SELECT p.id,p.contact,p.created,
+    (SELECT state FROM signup_alerts WHERE player=p.id) AS alert,
+    (SELECT state FROM thank_yous t JOIN scores s ON t.score=s.public_id WHERE s.player=p.id AND s.season=p.season LIMIT 1) AS receipt,
+    (SELECT json_group_array(json_object('alias',nickname,'level',level,'tips',tips,'served',served))
+      FROM (SELECT nickname,level,tips,served FROM scores WHERE player=p.id AND season=p.season ORDER BY seq)) AS played
+    FROM players p WHERE p.season=? ORDER BY p.created DESC,p.id DESC LIMIT ? OFFSET ?`)
+    .bind(selected,limit+1,offset).all()
+  const registrations=results.slice(0,limit).map(row=>{
+    const contact=unseal(box,row.id,row.contact)
+    return {
+      registered:row.created,name:contact.name,email:contact.email,phone:contact.phone,
+      visit:rules.visits[contact.visit],shirtSize:contact.shirtSize||'',updates:rules.emailPreference(contact),
+      alert:row.alert,receipt:row.receipt,
+      scores:JSON.parse(row.played).map(s=>({alias:s.alias,shift:rules.shifts[s.level-1],tips:s.tips,served:s.served}))
+    }
+  })
+  return {registrations,page:offset/limit+1,more:results.length>limit}
+}
+
 /** Owner-only CSV for the selected board.
  * @param {any} env
  * @param {'practice'|'public-practice'} selected

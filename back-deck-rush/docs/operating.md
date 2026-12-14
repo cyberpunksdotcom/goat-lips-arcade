@@ -6,7 +6,11 @@
 
 On a qualifying result, **Register your high score** lets players provide their name, email, phone, one of the five visit answers, an optional shirt size and a public nickname. The public **Top 10** is separate from the private playtest. Players can share a saved score as a challenge link. Only the nickname and game results are public. If you have results from the initial device-only version, **This device** shows those separately.
 
-The [online desk](https://goat-lips-back-deck-rush.chivalrouspike.chatgpt.site/desk) is restricted to the signed-in owner. It shows a registration count and offers a private CSV download after confirmation. The online board and registrations live in a separate D1 database. No Mac database, contact file or key was copied to the Site. The online game uses separate encrypted registrations and its own secret settings. Keep the original `GOAT_KEY` and restrict the `GOAT_DESK_EMAIL` setting to the owner.
+Open the [online desk](https://arcade.goatlips.com/desk) in Safari or Chrome. It takes you to the [private score service](https://goat-lips-back-deck-rush.chivalrouspike.chatgpt.site/desk). Sign in with the owner’s ChatGPT account. Use **Sign out and switch accounts** if another account is signed in. The game launcher on the Mac manages a separate local database.
+
+The desk lists the newest 25 registrations first, in Pensacola time. Each card shows the private name and groups all nicknames and scores under their original registration. Expand **Contact details & email preferences** for the submitted phone, email, visit answer, size, occasional email choice and delivery states. Open **Older entries** to continue. A private CSV download is available after confirmation. Sign out when done.
+
+The online board and registrations live in a separate D1 database. The online game uses encrypted registrations and private settings. Keep the original `GOAT_KEY` and restrict `GOAT_DESK_EMAIL` to the owner.
 
 ### 600 Club on Encore
 

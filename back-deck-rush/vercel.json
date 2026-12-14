@@ -2,6 +2,13 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "build/arcade/public",
+  "redirects": [
+    {
+      "source": "/desk",
+      "destination": "https://goat-lips-back-deck-rush.chivalrouspike.chatgpt.site/desk",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     {
       "source": "/",

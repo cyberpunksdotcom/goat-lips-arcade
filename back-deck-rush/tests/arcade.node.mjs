@@ -13,6 +13,14 @@ const post = (path, data, headers = {}) => new Request(origin + path, {
   headers: { 'content-type':'application/json', origin, ...headers }
 })
 
+test('the arcade desk address redirects to the private service without proxying private data', async () => {
+  const config=JSON.parse(await readFile(new URL('../vercel.json',import.meta.url),'utf8'))
+  const desk=config.redirects.find(({source})=>source==='/desk')
+  assert.equal(desk.destination,service+'/desk')
+  assert.equal(desk.permanent,false)
+  assert.equal((await scores(new Request(origin+'/desk'))).status,404)
+})
+
 test('Vercel serves a complete, shareable game without contacting the board on launch', async () => {
   let called = false
   for (const path of ['/', '/?score=bad', '/?utm_source=facebook']) {

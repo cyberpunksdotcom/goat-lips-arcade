@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { randomBytes } from 'node:crypto'
-import { board, start, register, submit, privateExport, sharedEntry, thankPlayer,
+import { board, start, register, submit, privateExport, registrationPage, sharedEntry, thankPlayer,
   clubDiscount, setClosing, localClosing, challenge, notifySignup, orderHandoff } from '../server/house.mjs'
 import { thankYouMessage } from '../server/thanks.mjs'
+import { registrationCards } from '../server/desk.mjs'
 import Shift from '../server/shift.cjs'
 import rules from '../server/records.cjs'
 
@@ -47,6 +48,42 @@ function practice(t) {
   return {data,env,run,advance:milliseconds=>{stamp+=milliseconds}}
 }
 const info={name:'QA Test',phone:'850 555 0138',email:'qa@example.test',visit:4,agree:true}
+
+test('the owner desk groups aliases by registration, including entries with no score',async t=>{
+  const {env,run}=practice(t)
+  const {player}=await register(env,{...info,...run(),shirtSize:'XL'})
+  await submit(env,{...run(player),name:'First Player'})
+  await submit(env,{...run(player,2,3),name:'Next Song'})
+  await register(env,{...info,...run(),name:'Pat & Sam',email:'pat@example.test',notice:rules.registrationNotice,emailUpdates:false})
+  const page=await registrationPage(env)
+  assert.equal(page.more,false)
+  assert.equal(page.registrations.length,2)
+  const [latest,earliest]=page.registrations
+  assert.equal(latest.updates,'No')
+  assert.equal(latest.scores.length,0)
+  assert.equal(earliest.updates,'Not asked')
+  assert.equal(earliest.visit,rules.visits[4])
+  assert.equal(earliest.shirtSize,'XL')
+  assert.equal(earliest.email,info.email)
+  assert.deepEqual(earliest.scores.map(s=>[s.alias,s.shift]),[['First Player','Open Mic'],['Next Song','Pub Jam']])
+  const html=registrationCards(page)
+  assert.match(html,/Pat &amp; Sam/)
+  assert.match(html,/Registered without a saved score/)
+  assert.match(html,/<summary>Contact details/)
+  assert.doesNotMatch(html,/GL600-|<script|player=|score-entry-v2/)
+  assert.doesNotMatch(registrationCards({...page,registrations:[{...latest,name:'<img src=x>',email:'<b>unsafe'}]}),/<img|<b>unsafe/)
+  assert.equal((await registrationPage(env,'practice')).registrations.length,0)
+  for(let i=0;i<24;i++)await register(env,{...info,...run(),name:'New Guest '+i})
+  const first=await registrationPage(env,undefined,NaN)
+  assert.equal(first.registrations.length,25)
+  assert.equal(first.page,1)
+  assert.equal(first.more,true)
+  assert.match(registrationCards(first),/Older entries/)
+  const second=await registrationPage(env,undefined,2)
+  assert.equal(second.more,false)
+  assert.deepEqual(second.registrations,[earliest])
+  assert.match(registrationCards(second),/Newer entries/)
+})
 
 test('private occasional email preferences are separate from score receipts and registration alerts',async t=>{
   const {env,data,run}=practice(t)

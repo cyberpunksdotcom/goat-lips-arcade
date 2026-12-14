@@ -6,7 +6,7 @@ The public address is [arcade.goatlips.com](https://arcade.goatlips.com/). Use t
 
 Vercel serves the artwork, sounds, controls and game pages. The five functions under [api](../api) share the house leaderboard with the [original public game](https://goat-lips-back-deck-rush.chivalrouspike.chatgpt.site). The [score interface](../arcade/service.mjs) accepts only the public score routes. It drops cookies, authorization headers and query strings, and returns only the fields needed for play.
 
-The [online service](../online) verifies the run and stores encrypted registrations in D1. Keep that service available for both URLs. The original host provides the staff sign-in and private export. The Vercel deployment has no staff endpoint, contact decryption key or Facebook access token. A browser can offer practice on this device if the service is down. Browser storage belongs to each address, so room unlocks and personal settings start fresh on a new host.
+The [online service](../online) verifies the run and stores encrypted registrations in D1. Keep that service available for both URLs. The [arcade desk shortcut](https://arcade.goatlips.com/desk) redirects to the original host for sign-in, registration cards and export. The Vercel deployment has no private registration endpoint, contact decryption key or Facebook access token. A browser can offer practice on this device if the service is down. Browser storage belongs to each address, so room unlocks and personal settings start fresh on a new host.
 
 ## Deploy from GitHub
 
