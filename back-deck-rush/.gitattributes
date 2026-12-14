@@ -1,0 +1,2 @@
+# Preserve original upstream font licenses and their spacing.
+assets/fonts/*-LICENSE.txt -whitespace

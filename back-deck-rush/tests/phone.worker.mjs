@@ -1,0 +1,112 @@
+// For the loopback-only Wrangler preview of the hosted edition. This test
+// writes synthetic results to the disposable preview database and nowhere else.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { chromium, webkit } from 'playwright'
+
+const url='http://127.0.0.1:4327/'
+const deviceKey='goat-lips.top-ten.v1'
+const privateName='Test Customer'
+const email='goat.qa@example.test'
+const alias='Mic Fan'
+const noPrivate = /Test Customer|goat\.qa@example\.test|850 555 0142|I’ve been before/
+
+test('portrait game saves exactly once, keeps private data off the board and restores older device scores',async t=>{
+  const browser = await (process.env.PLAYWRIGHT_ENGINE==='webkit' ? webkit.launch() : chromium.launch({channel:'chrome'}))
+  t.after(()=>browser.close())
+  const errors=[]
+  const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}})
+  page.setDefaultTimeout(6000)
+  page.on('pageerror',e=>errors.push(e.message))
+  page.on('request',r=>{ if(r.url().startsWith('http')&&!r.url().startsWith(url))errors.push('Off site request') })
+  await page.goto(url)
+  const settings=await page.evaluate(()=>JSON.parse(document.getElementById('house-settings').textContent))
+  assert.equal(settings.quickStart,true)
+  assert.equal(settings.challenge.prize,'')
+  assert.equal(settings.challenge.id,'public-practice')
+  assert.equal(settings.shareGame,true)
+  await page.tap('#share-game')
+  const shareLink=new URL(await page.getAttribute('.invite .facebook','href'))
+  assert.equal(shareLink.searchParams.get('u'),url)
+  await page.tap('[data-action=copy-game]')
+  const fallback=page.locator('.invite input[readonly]')
+  if (await fallback.count()) assert.equal(await fallback.inputValue(),url)
+  else await page.getByText('Game link copied.',{exact:false}).waitFor()
+  await page.tap('.invite .dismiss')
+  await page.evaluate(key=>localStorage.setItem(key,JSON.stringify([{id:'original',name:'Old Goat',tips:101,served:9,level:1,streak:5,place:1}])),deviceKey)
+  await page.tap('#start')
+  await page.tap('.dish.suggest')
+  const start=Date.now()
+  while(Date.now()-start<51000 && !await page.isVisible('.panel.results')) {
+    const next=await page.evaluate(()=>document.querySelector('.guest:not(.leaving) .request')?.dataset.need)
+    if (next) await page.tap('.dish[data-item="'+next+'"]')
+    await page.waitForTimeout(next?330:100)
+  }
+  await page.tap('[data-action=join-score]')
+  assert.equal(await page.locator('[name=visit] option').count(),6)
+  await page.fill('[name=name]',privateName)
+  await page.fill('[name=email]',email)
+  await page.fill('[name=phone]','850 555 0142')
+  await page.selectOption('[name=visit]','2')
+  await page.check('[name=agree]')
+  await page.tap('#player-form button')
+  await page.fill('[name=nickname]','sh1t')
+  await page.tap('#nickname button')
+  assert.match(await page.innerText('#nickname .problem'),/friendly/)
+  await page.fill('[name=nickname]',alias)
+  let saved
+  // Simulate loss of the first successful reply after the database has committed.
+  await page.route('**/api/score',async route=>{
+    const response=await route.fetch()
+    const body=await response.json()
+    if(!response.ok()) errors.push(body.error)
+    if(!saved) {
+      saved=body
+      await route.abort('connectionreset')
+    } else await route.fulfill({response})
+  })
+  await page.tap('#nickname button')
+  await page.waitForSelector('#nickname .problem:visible')
+  assert.equal(errors.length,0,JSON.stringify(errors))
+  await page.tap('#nickname button')
+  await page.waitForSelector('.saved-place')
+  assert.ok(saved.entry.tips>0)
+  assert.equal(saved.entry.name,alias)
+  await page.tap('[data-action=share-score]')
+  await page.waitForSelector('.poster-frame img:visible')
+  const cardLink=new URL(await page.getAttribute('.share-card .facebook','href'))
+  assert.equal(cardLink.searchParams.get('u'),url+'?score='+saved.entry.id)
+  const landing=await page.request.get(cardLink.searchParams.get('u'))
+  const tagged=await landing.text()
+  assert.match(tagged,/Mic Fan earned/)
+  assert.match(tagged,/property="og:image"/)
+  assert.doesNotMatch(tagged,noPrivate)
+  const html = await page.evaluate(async()=>{
+    const im=document.querySelector('.poster-frame img')
+    await im.decode()
+    return {width:im.naturalWidth,height:im.naturalHeight,storage:JSON.stringify({...localStorage})}
+  })
+  assert.deepEqual([html.width,html.height],[1200,630])
+  assert.doesNotMatch(html.storage,noPrivate)
+  const context=await browser.newContext({isMobile:true,hasTouch:true,viewport:{width:360,height:720}})
+  const other=await context.newPage()
+  await other.goto(url)
+  await other.tap('#scores')
+  await other.waitForSelector('.score-row')
+  const data=await (await context.request.get(url+'api/board/1')).json()
+  assert.equal(data.rows.filter(row=>row.id===saved.entry.id).length,1)
+  assert.doesNotMatch(JSON.stringify(data),noPrivate)
+  assert.match(await other.innerText('.ranks'),new RegExp(alias))
+  assert.equal((await context.request.get(url+'desk')).status(),403)
+  await page.reload()
+  await page.tap('#scores')
+  await page.tap('[data-action=switch-board]')
+  assert.equal(await page.innerText('.score-row .alias'),'Old Goat')
+  await page.tap('.score-row')
+  await page.waitForSelector('.poster-frame img:visible')
+  await page.tap('[data-action=back]')
+  await page.tap('[data-action=switch-board]')
+  await page.waitForSelector('.score-row')
+  assert.match(await page.innerText('.ranks'),new RegExp(alias))
+  assert.deepEqual(errors,[])
+})

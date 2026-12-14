@@ -1,0 +1,82 @@
+# Running the house leaderboard
+
+## Play on a phone
+
+[Open the public game](https://goat-lips-back-deck-rush.chivalrouspike.chatgpt.site) or [scan the QR code](../Play-on-phone.png). Anyone with the link can tap **Start shift** to play in portrait mode without an account. To invite a friend, tap **Share** and choose **Copy link**, **Facebook** or **More apps** where available. The [game artwork](../assets/back-deck-rush.png) is ready to attach to a post.
+
+On a qualifying result, **Enter your score** lets players provide their name, email, phone, one of the five visit answers and a public nickname. The public **Top 10** is separate from the private playtest. Players can share a saved score as a challenge link. Only the nickname and game results are public. If you have results from the initial device-only version, **This device** shows those separately.
+
+The [online desk](https://goat-lips-back-deck-rush.chivalrouspike.chatgpt.site/desk) is restricted to the signed-in owner. It shows a registration count and offers a private CSV download after confirmation. The online board and registrations live in a separate D1 database. No Mac database, contact file or key was copied to the Site. The online game uses separate encrypted registrations and its own secret settings. Keep the original `GOAT_KEY` and restrict the `GOAT_DESK_EMAIL` setting to the owner.
+
+The public game has a $600 Open Mic practice goal. It offers no prize and sends no automatic Facebook Page posts. Players can still share a link or save a scorecard picture. The settings and commands below apply to the separate Node edition on the Mac.
+
+## Test on this Mac
+
+Open [Play Goat Lips.command](../Play%20Goat%20Lips.command), then [open the game](http://127.0.0.1:4317/) in another browser window to see the same Top 10. This address is local to the Mac. Closing the server stops new entries. Saved standings and registrations survive restarts.
+
+Run `npm run build` to make an offline copy called `Goat Lips - Back Deck Rush.html`. It keeps a separate board on each device, asks only for a public nickname and can produce a picture for the player to attach to a Facebook post. It has no connection to the prize database.
+
+## How an entry works
+
+1. A player can join before playing or continue as a guest and join at the results screen. Joining records their name, email, phone number, visit answer and acknowledgement of the game notice. Use **End session** before handing the game to someone else. Sessions also expire after 30 minutes between starts or on reload.
+2. Each shift has its own all-time Top 10 in the current contest. Positive scores qualify while there are open spots. A full board requires beating the tenth score. Earlier submissions win ties. A player can earn multiple places.
+3. Qualified players choose a separate public nickname. An English-language filter checks it at entry and again before a Page post. This is an automated screen and can miss slang or flag an innocent nickname.
+4. The server replays the dishes and timing from a signed starting ticket and computes the score itself. It checks the elapsed time, the finished shift and the current cut-off. The same round can be saved only once. Replay checks help reject fabricated totals. They cannot establish who was operating the device or rule out assisted play.
+5. The player can save their card or choose **Share on Facebook**. The rank on the card is the rank earned when the entry was accepted. A later player can move it down the live list. Personal sharing is optional and has no effect on the competition.
+
+## Choose a prize
+
+The defaults are a practice board and a $600 target on the first 45-second shift. A practice score can never win a prize or trigger a Page post. No prize description, winner, public domain, credentials or live post is preloaded.
+
+Copy [.env.example](../.env.example) to a private `.env` file or use private server environment variables. Restart the server after making changes. Keep the prize and goal fixed for a contest. Give each new competition a fresh ID. Confirm prize availability, dates, eligibility, redemption and any published promotion rules with the restaurant before advertising them.
+
+| Setting | Purpose |
+| --- | --- |
+| `GOAT_CONTEST` | New name for a new competition, such as `opening-night-1`. An empty value defaults to `practice` without a prize or `opening` with one. |
+| `GOAT_SHIFT` | 1 for Open Mic, 2 for Pub Jam, 3 for Headliner or 4 for Encore |
+| `GOAT_TARGET` | Minimum whole dollars in a single completed shift. Default 600. |
+| `GOAT_PRIZE` | Prize description as it should appear after “wins” in the announcement. Leave empty for practice. |
+
+**The first eligible score saved and verified at or above the target wins.** When two people finish close together, the first accepted database transaction takes the prize. The server creates one winner record and one announcement in the same transaction. Later outright improvements on an existing first-place score in any shift earn record recognition. A tie, a personal best below the leading score or an ordinary Top 10 finish does not trigger an automatic announcement.
+
+Use **Goat Lips Desk → Export winner contact** to reach the winner privately. Verify the claimant and entry before handing over the prize. The software records the win and has no payment or prize fulfillment integration.
+
+## Online play and Facebook
+
+Run one Node 24+ service using `npm ci --omit=dev` and `npm start`, with persistent storage for the data directory. For a public installation use an HTTPS host at the domain root. Proxy requests for the entire site, including `/api/`, `/s/`, `/assets/` and `/src/`, to the game service. Keep the database private and avoid publishing the project folder itself. The app serves an allowlist of public assets. An ephemeral static host cannot keep the shared database.
+
+| Setting | Purpose |
+| --- | --- |
+| `HOST` and `PORT` | Default `127.0.0.1` and `4317`. For a container use the interface and port expected by the host. |
+| `GOAT_PUBLIC_URL` | Public HTTPS origin, without a path. This enables share links to individual scorecards and the playable game. |
+| `GOAT_DATA` | Persistent private directory. The default is `.data` in the project. |
+| `GOAT_KEY` | Optional secret for a new database. Supply 32 random bytes encoded as base64 via a secret manager, or let the local install generate `private.key` once. |
+| `FACEBOOK_PAGE_ID` and `FACEBOOK_PAGE_ACCESS_TOKEN` | The restaurant Page ID and a Page access token with posting rights. Keep both on the server. |
+| `FACEBOOK_VERSION` | Graph API version. The included default is `v27.0`. |
+| `GOAT_FACEBOOK` | Only `on` enables outgoing Page posts. Requires an active prize, public address, Page ID and token. |
+
+A player’s link opens a public score page with a 1200 × 630 PNG, public nickname, score and a play button. The app uses Facebook’s share link and [Open Graph preview fields](https://developers.facebook.com/docs/sharing/webmasters/). Use the [Facebook Sharing Debugger](https://developers.facebook.com/tools/debug/) to check a public score link after deployment.
+
+Automatic posts use the [Meta Pages API](https://developers.facebook.com/docs/pages-api/posts/) with a Page access token. The person connecting the restaurant account needs the appropriate Page tasks and [posting permissions](https://developers.facebook.com/docs/pages-api/getting-started/). Keep tokens out of the client, project history, screenshots and chat. A Page connection is independent of a player’s own Facebook share.
+
+**Before switching on Page posting**, check `npm run house -- posts`. A live contest with a named prize can queue announcements while posting is off. Enabling the publisher will process that contest’s queue in order. Use a new contest ID to leave a test queue behind. The server retries confirmed rate limits. If a request might have gone through or a check fails, the queue stops for review. Compare the item with the Page before retrying.
+
+| Operator command | Result |
+| --- | --- |
+| `npm run house -- summary` | Counts by visit answer, latest standings and current winner |
+| `npm run house -- posts` | Score IDs, delivery attempts, pending items and confirmed Facebook IDs |
+| `npm run house -- retry SCORE_ID --checked-page` | Requeue only after verifying that the Page has no matching post |
+| `npm run house -- skip SCORE_ID --checked-page` | Close a pending item that was already posted or should be withheld |
+| `npm run house -- winner /private/path/winner-contacts.csv` | Export only the current prize winner’s details |
+| `npm run house -- export /private/path/player-contacts.csv` | Export all registrations, visit answers and best scores for the current contest |
+| `npm run house -- forget-before YYYY-MM-DD --delete-contacts` | Permanently remove registrations for the current contest before midnight UTC on the cutoff date. Public results remain. |
+
+## Handling player details
+
+The registration notice covers the game, feedback and prize contact. The app does not subscribe anyone to email or SMS marketing. Answers are self-reported. The desk counts registrations for the selected contest. A player who registers twice counts twice. Practice sign-ups stay out of a fresh prize contest.
+
+The server encrypts the contact fields and visit answer with AES-256-GCM. The default key file is owner-readable only. Protect the entire computer account and keep a separate secure backup of the key. Losing it makes old records unreadable. For a database backup, stop the service before copying the data directory or use SQLite’s online backup facility.
+
+Private exports contain readable personal data. The Mac launcher creates them only on request, in a private folder under Downloads. Protect those files, remove them when no longer needed and decide how long to keep registrations. A deletion from SQLite does not erase earlier exports or backups. See the [FTC’s guidance on handling customer data](https://www.ftc.gov/business-guidance/resources/protecting-personal-information-guide-business).
+
+For public use, only route encrypted traffic to the app, keep access logs free of request bodies, restrict operator access, and test with a separate contest before using a real prize or live Page token.

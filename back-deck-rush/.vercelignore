@@ -1,0 +1,28 @@
+# The public project serves the game and the limited score interface.
+.data
+.env*
+.vercel
+.git
+.gitignore
+node_modules
+build
+sites
+online
+server
+tests
+docs
+stage-concepts
+tools/house.mjs
+tools/phone.mjs
+tools/bundle.mjs
+tools/game-card.mjs
+*.command
+*.sqlite*
+*.csv
+*.pem
+*.key
+*.zip
+Play-on-phone.png
+Goat Lips - Back Deck Rush.html
+test-results
+playwright-report

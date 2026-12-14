@@ -1,0 +1,369 @@
+import test, { before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { chromium, webkit, firefox } from 'playwright'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { gameServer } from '../server/http.mjs'
+
+const source = new URL('../index.html', import.meta.url).href
+const bundle = new URL('../Goat Lips - Back Deck Rush.html', import.meta.url).href
+const engine = process.env.PLAYWRIGHT_ENGINE || 'chromium'
+const key = 'goat-lips.back-deck-rush.v1'
+let browser
+before(async () => {
+  const platform = { chromium, webkit, firefox }[engine]
+  const bundled = existsSync(platform.executablePath())
+  browser = await platform.launch(engine === 'chromium' && !bundled ? { channel: 'chrome' } : {})
+})
+after(async () => { await browser?.close() })
+
+// The simulated clock only replaces the animation scheduler in these tests. All orders,
+// rules, travel through menus, level unlocks and results are produced by the shipped game.
+function installClock() {
+  let stamp = 0, frameID = 0
+  const queue = new Map()
+  Math.random = () => 0.8742
+  Object.defineProperty(performance, 'now', { value: () => stamp })
+  window.requestAnimationFrame = fn => { queue.set(++frameID, fn); return frameID }
+  window.cancelAnimationFrame = id => { queue.delete(id) }
+  window.elapse = ms => {
+    stamp += ms
+    const callbacks = Array.from(queue.values())
+    queue.clear()
+    callbacks.forEach(callback => callback(stamp))
+  }
+}
+
+async function open(t, { file = source, virtual = false, touch = false, viewport, init } = {}) {
+  const errors = []
+  const page = await browser.newPage({
+    offline: file.startsWith('file:'), reducedMotion: 'reduce', hasTouch: touch, viewport: viewport || { width: 1280, height: 720 },
+  })
+  page.setDefaultTimeout(6000)
+  t.after(async () => {
+    await page.close()
+    assert.deepEqual(errors, [])
+  })
+  page.on('pageerror', err => errors.push(err.message))
+  page.on('requestfailed', req => errors.push(req.url().slice(0, 180)))
+  page.on('request', req => {
+    if ((req.url().startsWith('http') && new URL(req.url()).origin !== new URL(file).origin) ||
+        (file === bundle && !req.isNavigationRequest() && req.url().startsWith('file:'))) {
+      errors.push('Unexpected resource ' + req.url())
+    }
+  })
+  if (virtual) await page.addInitScript(installClock)
+  if (init) await page.addInitScript(init)
+  await page.goto(file)
+  await page.evaluate(() => Promise.all([document.fonts.ready, ...Array.from(document.images, img => img.decode())]))
+  return page
+}
+const tap = (page, selector) => page.evaluate(selector => document.querySelector(selector).click(), selector)
+const advance = (page, ms) => page.evaluate(ms => window.elapse(ms), ms)
+
+test('single HTML starts offline with no side files and serves the first order by touch', async t => {
+  const page = await open(t, { file: bundle, touch: true, viewport: { width: 375, height: 812 } })
+  assert.equal(await page.locator('#brand img').getAttribute('alt'), 'Goat Lips')
+  assert.ok(await page.evaluate(() => document.fonts.check('400 24px Bevan')))
+  await page.tap('#help')
+  assert.equal(await page.locator('#headline').textContent(), 'How to play')
+  await page.tap('[data-action=start]')
+  assert.equal(await page.locator('#clock').textContent(), '0:45')
+  await page.tap('.dish:not(.suggest)')
+  assert.ok(await page.locator('#service.waiting').count())
+  await page.tap('.dish.suggest')
+  assert.match(await page.locator('#tips').textContent(), /^\$[1-9]/)
+  await page.tap('#pause-game')
+  await page.tap('[data-action=music]')
+  assert.equal(await page.locator('[data-action=music]').getAttribute('aria-pressed'), 'false')
+  await page.tap('[data-action=back]')
+  await page.keyboard.press('p')
+  await page.tap('[data-action=home]')
+  assert.ok(await page.isVisible('#start'))
+})
+
+test('keyboard, help, blur pause, wrong picks, recovery, restart, and timeout', async t => {
+  const page = await open(t, { virtual: true })
+  await page.keyboard.press('m')
+  assert.equal(await page.locator('#sound-toggle').getAttribute('aria-label'), 'Turn on sound')
+  await page.keyboard.press('Enter')
+  await advance(page, 20000)
+  assert.equal(await page.locator('#clock').textContent(), '0:45')
+  const first = await page.locator('.request').first().getAttribute('data-need')
+  await page.keyboard.press(String(+first + 1))
+  assert.equal(await page.locator('#tips').textContent(), '$7')
+  await advance(page, 1400)
+  assert.equal(await page.locator('#clock').textContent(), '0:44')
+  const other = await page.locator('.request').first().getAttribute('data-need')
+  await page.keyboard.press(String((+other + 1) % 3 + 1))
+  assert.equal(await page.locator('#tips').textContent(), '$5')
+  await page.keyboard.press(String(+other + 1))
+  assert.equal(await page.locator('#tips').textContent(), '$5')
+  await advance(page, 500)
+  await page.keyboard.press(String(+other + 1))
+  assert.equal(await page.locator('#tips').textContent(), '$12')
+  await page.evaluate(() => dispatchEvent(new Event('blur')))
+  assert.ok(await page.isVisible('.panel.paused'))
+  await advance(page, 50100)
+  assert.equal(await page.locator('#clock').textContent(), '0:44')
+  await page.keyboard.press('Escape')
+  await advance(page, 2300)
+  assert.equal(await page.locator('#clock').textContent(), '0:41')
+  await page.keyboard.press('p')
+  await tap(page, '[data-action=retry]')
+  assert.ok(await page.isVisible('#hint'))
+  assert.equal(await page.locator('#tips').textContent(), '$0')
+  await tap(page, '.suggest')
+  await advance(page, 46000)
+  assert.ok(await page.isVisible('.panel.results'))
+  assert.equal(await page.locator('#clock').textContent(), '0:00')
+  assert.equal(await page.locator('.results .stars .lit').count(), 0)
+  assert.equal(await page.locator('[data-action=level-2]').count(), 0)
+  await tap(page, '[data-action=log]')
+  assert.equal(await page.locator('.entry:disabled').count(), 3)
+  await page.keyboard.press('Escape')
+  assert.ok(await page.isVisible('#start'))
+})
+
+test('campaign unlocks every room, doubles tips, handles Encore walkouts, and persists records', async t => {
+  const page = await open(t, { file: bundle, virtual: true })
+  await tap(page, '#log')
+  assert.equal(await page.locator('.entry:enabled').count(), 1)
+  for (let level = 1; level <= 4; level++) {
+    await tap(page, '[data-action=level-' + level + ']')
+    assert.equal(await page.locator('.dish').count(), [3, 4, 5, 5][level - 1])
+    const result = await page.evaluate(level => {
+      const $ = selector => document.querySelector(selector)
+      let rush = false, multi = false, doubled = false
+      for (let frame = 0; frame < 500 && !$('.results'); frame++) {
+        const item = $('.guest:not(.leaving) [data-need]')
+        if (item && (level < 4 || frame < 55)) {
+          multi ||= !!$('.order .request:nth-child(2)')
+          $('.dish[data-item="' + item.dataset.need + '"]').click()
+        }
+        rush ||= !!$('#service.rush')
+        doubled ||= !!Array.from(document.querySelectorAll('.float-tag small')).find(n => n.textContent === 'Double tips')
+        window.elapse(210)
+      }
+      return {
+        rush, multi, doubled, stars: document.querySelectorAll('.results .stars .lit').length,
+        done: !!$('.results'), misses: +$('.recap div:last-child strong')?.textContent,
+        title: $('#headline')?.textContent,
+      }
+    }, level)
+    assert.equal(result.done, true)
+    assert.ok(result.rush && result.doubled && result.multi, 'Shift ' + level + ' ' + JSON.stringify(result))
+    assert.equal(result.stars, level === 4 ? 0 : 3)
+    assert.equal(result.misses, level === 4 ? 3 : 0)
+  }
+  await tap(page, '[data-action=home]')
+  const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), key)
+  assert.ok(saved.best.every(n => Number.isInteger(n) && n > 0))
+  await page.reload()
+  await tap(page, '#log')
+  assert.equal(await page.locator('.entry:enabled').count(), 4)
+  assert.equal(await page.locator('.entry .stars .lit').count(), 9)
+  await tap(page, '[data-action=level-2]')
+  assert.equal(await page.locator('#level-title').textContent(), 'Pub Jam')
+})
+
+test('game still works with denied storage and no Web Audio', async t => {
+  const page = await open(t, { virtual: true, init: () => {
+    Object.defineProperty(window, 'localStorage', { get: () => { throw Error('disabled') } })
+    Object.defineProperty(window, 'AudioContext', { value: undefined })
+    Object.defineProperty(window, 'webkitAudioContext', { value: undefined })
+  } })
+  await page.keyboard.press('m')
+  await page.keyboard.press('m')
+  await tap(page, '#start')
+  await tap(page, '.suggest')
+  await advance(page, 45600)
+  await tap(page, '[data-action=log]')
+  assert.match(await page.locator('.log').textContent(), /until you close this page/)
+  await tap(page, '[data-action=level-1]')
+  assert.ok(await page.isVisible('#hint'))
+})
+
+test('all six tour picks are tappable, remembered, and unlock a working jukebox', async t => {
+  const page = await open(t, { file: bundle, touch: true, viewport: { width: 390, height: 844 } })
+  await page.tap('#tour')
+  await page.tap('[data-action=clue]')
+  assert.match(await page.locator('.collection p').textContent(), /porch/)
+  await page.keyboard.press('ArrowLeft')
+  assert.equal(await page.locator('#headline').textContent(), 'Around the fire')
+  await page.keyboard.press('ArrowRight')
+  for (let i = 0; i < 6; i++) {
+    await page.tap('.lost-pick')
+    assert.equal(await page.locator('.collection .found').count(), i + 1)
+    assert.equal(await page.locator('.lost-pick').count(), 0)
+    if (i < 5) await page.tap('[data-action=next]')
+  }
+  await page.tap('[data-action=jukebox]')
+  assert.equal(await page.locator('.track-list button').count(), 4)
+  for (let n = 1; n <= 4; n++) {
+    await page.tap('[data-action=track-' + n + ']')
+    assert.equal(await page.locator('.track[aria-pressed=true]').textContent(), ['Open Mic', 'Pub Jam', 'Headliner', 'Encore'][n - 1])
+  }
+  await page.tap('[data-action=jam]')
+  assert.equal(await page.locator('[data-action=jam]').getAttribute('aria-pressed'), 'true')
+  await page.evaluate(() => dispatchEvent(new Event('blur')))
+  assert.equal(await page.locator('.track[aria-pressed=true]').count(), 0)
+  await page.tap('[data-action=return-tour]')
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await page.tap('#tour')
+  assert.equal(await page.locator('.collection .found').count(), 6)
+  await page.tap('[data-action=jukebox]')
+  await page.tap('[data-action=track-1]')
+  await page.keyboard.press('Escape')
+  assert.ok(await page.isVisible('#start'))
+})
+
+test('phone, tablet, laptop and wide screens keep controls apart and on screen', async t => {
+  const page = await open(t, { init: () => {
+    localStorage.setItem('goat-lips.back-deck-rush.v1', JSON.stringify({
+      best: [580, 970, 1400, 1900], music: false, effects: false,
+    }))
+  } })
+  async function check(selectors) {
+    const issues = await page.evaluate(selector => {
+      const issues = []
+      const boxes = Array.from(document.querySelectorAll(selector))
+        .filter(el => el.offsetHeight > 0)
+        .map(el => ({ name: el.id || el.className, ...el.getBoundingClientRect().toJSON() }))
+      for (const [index, a] of boxes.entries()) {
+        if (a.left < -1 || a.right > innerWidth + 1 || a.top < -1 || a.bottom > innerHeight + 1)
+          issues.push(a.name + ' outside viewport')
+        for (const b of boxes.slice(index + 1)) {
+          if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
+            issues.push(a.name + ' intersects ' + b.name)
+        }
+      }
+      return issues
+    }, selectors)
+    assert.deepEqual(issues, [], JSON.stringify([page.viewportSize(), issues]))
+  }
+  const sizes = [[320,568], [390,844], [412,915], [568,320], [844,390], [728,437],
+    [768,1024], [1024,768], [1280,720], [1440,900], [1920,800]]
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height })
+    await check('#tour, #log, #scores, #sound-toggle, #fullscreen, #start, #help, .place')
+  }
+  await page.click('#log')
+  await page.click('[data-action=level-3]')
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height })
+    await check('.dish, .bubble, #hint, #tip-panel, #timer-panel, #music-panel, #pause-game')
+  }
+})
+
+
+test('portable scoreboard stays on this device, permits nicknames and saves the poster offline', async t => {
+  const page = await open(t, { file:bundle, virtual:true, touch:true, viewport:{width:390,height:844} })
+  await page.tap('#start')
+  await page.tap('.suggest')
+  await advance(page,45000)
+  await page.fill('#nickname input','sh1t')
+  await page.tap('#nickname button')
+  assert.match(await page.locator('#nickname .problem').textContent(), /friendly/)
+  await page.fill('#nickname input','Mic Fan')
+  await page.keyboard.press('Enter')
+  assert.equal(await page.locator('.saved-place p').textContent(),'#1 · Mic Fan · On this device')
+  await page.tap('[data-action=share-score]')
+  await page.waitForSelector('a.download:visible')
+  assert.equal(await page.locator('.share-card .facebook').getAttribute('href'),'https://www.facebook.com/')
+  const readPoster = async () => {
+    await page.waitForSelector('.poster-frame img:visible')
+    return page.evaluate(async () => {
+      const image = document.querySelector('.poster-frame img')
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = 300
+      canvas.height = 35
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(image, -900, -50)
+      return [image.naturalWidth, image.naturalHeight, (await (await fetch(image.src)).blob()).size, canvas.toDataURL()]
+    })
+  }
+  const picture = await readPoster()
+  assert.deepEqual(picture.slice(0,2),[1200,630])
+  assert.ok(picture[2] > 300000,'Card should include full artwork')
+  await page.keyboard.press('Escape')
+  assert.ok(await page.isVisible('.panel.results'))
+  await page.reload()
+  await page.setViewportSize({ width:932,height:430 })
+  await page.tap('#scores')
+  assert.equal(await page.locator('.score-row .alias').textContent(),'Mic Fan')
+  await page.tap('.score-row')
+  assert.ok(await page.isVisible('.poster-frame'))
+  assert.equal((await readPoster())[3] === picture[3],true,'The wide painting on the scorecard is independent of phone orientation')
+  await page.keyboard.press('Escape')
+  assert.ok(await page.isVisible('.panel.board'))
+  await page.tap('[data-action=board-2]')
+  assert.equal(await page.locator('.score-row').count(),0)
+})
+
+test('two clients use one board, private sign-up, public score, winner and Facebook link', async t => {
+  const directory = mkdtempSync(join(tmpdir(),'goat-lips-web-'))
+  let now = 1700000000000
+  const server = gameServer({ directory, origin:'https://example.test', now:() => now,
+    challenge:{ id:'test-night', level:1, goal:7, prize:'a test prize' }, facebook:{enabled:false} })
+  const { port } = await server.listen(0,'127.0.0.1')
+  t.after(async () => { await server.close(); rmSync(directory,{recursive:true,force:true}) })
+  const file = 'http://127.0.0.1:' + port + '/'
+  const page = await open(t,{ file, virtual:true, touch:true, viewport:{ width:375,height:812 } })
+  await page.tap('#start')
+  assert.match(await page.locator('.join .challenge').textContent(),/Save the first \$7\+ Open Mic score/)
+  assert.deepEqual(await page.locator('[name=visit] option').allTextContents(),[
+    'Choose one','What the heck is Goat Lips?', 'Heard of you but never been','I’ve been before','Love this place!','I’m a regular',
+  ])
+  await page.fill('[name=name]','Private Player')
+  await page.fill('[name=email]','mike@example.test')
+  await page.fill('[name=phone]','850 555 0199')
+  await page.selectOption('[name=visit]', '0')
+  await page.check('[name=agree]')
+  await page.tap('#player-form button')
+  await page.tap('.dish.suggest')
+  now += 45000
+  await advance(page,45000)
+  await page.waitForSelector('#nickname input')
+  await page.focus('#nickname input')
+  await page.keyboard.type('Famous Mic')
+  assert.equal(await page.inputValue('#nickname input'),'Famous Mic','keyboard shortcuts do not hijack input')
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('.saved-place')
+  assert.match(await page.locator('.saved-place').textContent(), /You won a test prize!/)
+  await page.tap('[data-action=share-score]')
+  await page.waitForSelector('.poster-frame img:visible')
+  const link = new URL(await page.locator('a.facebook').getAttribute('href'))
+  assert.equal(link.origin,'https://www.facebook.com')
+  assert.match(link.searchParams.get('u'),/^https:\/\/example\.test\/s\/[\w-]{24}$/)
+  const contents = await page.evaluate(() => document.body.innerText + JSON.stringify({ ...localStorage }))
+  assert.doesNotMatch(contents,/Private Player|mike@example|555 0199/)
+  const other = await open(t,{ file, virtual:true })
+  await other.click('#scores')
+  await other.waitForSelector('.score-row')
+  assert.match(await other.locator('.score-row').textContent(), /Famous Mic/)
+  assert.doesNotMatch(await other.locator('#panel').innerText(),/Private Player|mike@example|555 0199/)
+  assert.equal(server.house.pending().length,1)
+  assert.equal(server.house.pending()[0].state,'queued')
+  await page.keyboard.press('Escape')
+  await page.tap('[data-action=log]')
+  await page.keyboard.press('Escape')
+  await page.tap('#start')
+  assert.ok(await page.isVisible('#player-form'),'returning to the main menu ends the previous player session')
+  assert.equal(await page.inputValue('[name=name]'),'')
+  await other.keyboard.press('Escape')
+  await other.click('#start')
+  await other.click('[data-action=guest]')
+  await other.click('.suggest')
+  now += 45000
+  await advance(other,45000)
+  await other.click('[data-action=join-score]')
+  assert.equal(await other.inputValue('[name=name]'),'')
+  await other.click('[data-action=guest]')
+  assert.ok(await other.isVisible('.panel.results'))
+  await other.keyboard.press('Escape')
+  assert.ok(await other.isVisible('#start'))
+})

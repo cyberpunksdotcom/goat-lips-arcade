@@ -1,0 +1,25 @@
+{
+  "name": "goat-lips-back-deck-rush",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Goat Lips Back Deck Rush, an illustrated serving game with an optional shared leaderboard.",
+  "scripts": {
+    "build": "node tools/bundle.mjs",
+    "build:vercel": "node tools/vercel.mjs",
+    "test": "node --test tests/*.node.cjs tests/*.node.mjs online/tests/*.node.mjs",
+    "test:browser": "node --test tests/*.browser.mjs",
+    "check": "npm test && npm run build:vercel && npm run build && npm run test:browser",
+    "start": "node server/start.mjs",
+    "house": "node tools/house.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "obscenity": "0.4.6"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}

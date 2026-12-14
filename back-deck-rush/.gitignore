@@ -1,0 +1,26 @@
+node_modules/
+.vercel/
+/build/arcade/
+/Goat Lips - Back Deck Rush.html
+/stage-concepts/
+/docs/art-direction.md
+/docs/art-prompts.md
+.wrangler/
+.dev.vars*
+.openai/
+*.pem
+*.key
+*.csv
+*.log
+*.zip
+.DS_Store
+test-results/
+playwright-report/
+.data/
+.env
+.env.*
+!.env.example
+*.sqlite*
+*-contacts.csv
+# Hosted copy has its own private Sites source repository.
+/sites/goat-lips-back-deck-rush/
