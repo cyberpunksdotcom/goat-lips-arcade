@@ -1,5 +1,7 @@
 # Back Deck Rush hosting
 
+The public address is [arcade.goatlips.com](https://arcade.goatlips.com/). Use the [printable QR code](https://arcade.goatlips.com/qr.png) on signs or menus. The [original QR code](../Play-on-phone.png) still opens the original game and the same Top 10.
+
 ## What runs where
 
 Vercel serves the artwork, sounds, controls and game pages. The five functions under [api](../api) share the house leaderboard with the [original public game](https://goat-lips-back-deck-rush.chivalrouspike.chatgpt.site). The [score interface](../arcade/service.mjs) accepts only the public score routes. It drops cookies, authorization headers and query strings, and returns only the fields needed for play.
@@ -8,11 +10,11 @@ The [online service](../online) verifies the run and stores encrypted registrati
 
 ## Deploy from GitHub
 
-1. Import [cyberpunksdotcom/goat-lips-arcade](https://github.com/cyberpunksdotcom/goat-lips-arcade) into the restaurant’s Vercel team. Select `back-deck-rush` for both the production branch and the project root directory. This directory contains [package.json](../package.json) and [vercel.json](../vercel.json). The repository root contains Slide ’Em with its own build and hosting settings.
+1. Push game updates to the [back-deck-rush folder](https://github.com/cyberpunksdotcom/goat-lips-arcade/tree/back-deck-rush/back-deck-rush) on the `back-deck-rush` branch. The [Vercel project](https://vercel.com/meridian-studioworks/goat-lips-arcade) uses that branch and folder for production. This directory contains [package.json](../package.json) and [vercel.json](../vercel.json). The repository root contains Slide ’Em with its own build and hosting settings.
 2. Let Vercel use the checked-in settings. Node 24 runs `npm ci --omit=dev` and `npm run build:vercel`. The static directory is `build/arcade/public`. The server-side page template lives outside that directory. The game needs no environment secrets on Vercel.
 3. Open the deployment signed out. In portrait mode, tap **Start shift** and match the first order. Open the Top 10, then confirm **Share** uses the same public address. Check that the game opens on mobile data.
-4. In the new project's domain settings, add only `arcade.goatlips.com`. At GoDaddy, add a CNAME with name `arcade` and the exact target shown for this project. Leave the main website, mail, nameservers and other subdomains unchanged. Add a verification TXT record only if the project requests it. See [Vercel's custom domain instructions](https://vercel.com/docs/domains/working-with-domains/add-a-domain) and [GoDaddy's CNAME guide](https://www.godaddy.com/help/add-a-cname-record-19236).
-5. Once the certificate is ready, repeat the signed-out checks on the HTTPS address. Test the Facebook preview link without submitting a post. Keep the original QR code usable while printed materials are updated.
+4. For a DNS change, check the `arcade` CNAME at GoDaddy against the target in the project's domain settings. Leave the main website, mail, nameservers and other subdomains unchanged. See [Vercel's custom domain instructions](https://vercel.com/docs/domains/working-with-domains/add-a-domain) and [GoDaddy's CNAME guide](https://www.godaddy.com/help/add-a-cname-record-19236).
+5. Repeat the signed-out checks on the HTTPS address. Test the Facebook preview link without submitting a post. Scan the new QR code before printing.
 
 ## Test safely
 

@@ -2,7 +2,7 @@
 
 ## Play on a phone
 
-[Open the public game](https://goat-lips-back-deck-rush.chivalrouspike.chatgpt.site) or [scan the QR code](../Play-on-phone.png). Anyone with the link can tap **Start shift** to play in portrait mode without an account. To invite a friend, tap **Share** and choose **Copy link**, **Facebook** or **More apps** where available. The [game artwork](../assets/back-deck-rush.png) is ready to attach to a post.
+[Open the public game](https://arcade.goatlips.com/) or [scan the QR code](../Goat-Lips-Arcade-QR.png). Anyone with the link can tap **Start shift** to play in portrait mode without an account. To invite a friend, tap **Share** and choose **Copy link**, **Facebook** or **More apps** where available. The [game artwork](../assets/back-deck-rush.png) is ready to attach to a post.
 
 On a qualifying result, **Enter your score** lets players provide their name, email, phone, one of the five visit answers and a public nickname. The public **Top 10** is separate from the private playtest. Players can share a saved score as a challenge link. Only the nickname and game results are public. If you have results from the initial device-only version, **This device** shows those separately.
 

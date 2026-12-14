@@ -6,7 +6,7 @@ Work the counter at Goat Lips in Pensacola. Match the orders, earn tips and get 
 
 ## Play
 
-**On your phone**, [play the public game](https://goat-lips-back-deck-rush.chivalrouspike.chatgpt.site) in Safari or Chrome, or [scan the QR code](Play-on-phone.png). Anyone can play without signing in. Hold the phone upright and tap **Start shift**. To keep a shortcut, use your browser’s **Add to Home Screen** option. The hosted game works with the Mac switched off.
+**On your phone**, [play the public game](https://arcade.goatlips.com/) in Safari or Chrome, or [scan the QR code](Goat-Lips-Arcade-QR.png). Anyone can play without signing in. Hold the phone upright and tap **Start shift**. To keep a shortcut, use your browser’s **Add to Home Screen** option. The hosted game works with the Mac switched off.
 
 Tap **Share** on the title screen to copy the link, share to Facebook or choose another app on supported phones. You can also use the [game artwork](assets/back-deck-rush.png) with a post.
 
