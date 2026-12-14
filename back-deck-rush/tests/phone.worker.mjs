@@ -9,7 +9,7 @@ const deviceKey='goat-lips.top-ten.v1'
 const privateName='Test Customer'
 const email='goat.qa@example.test'
 const alias='Mic Fan'
-const noPrivate = /Test Customer|goat\.qa@example\.test|850 555 0142|I’ve been before/
+const noPrivate = /Test Customer|goat\.qa@example\.test|850 555 0142|\(850\) 555-0142|I’ve been before|4XL|GL600-/
 
 test('portrait game saves exactly once, keeps private data off the board and restores older device scores',async t=>{
   const browser = await (process.env.PLAYWRIGHT_ENGINE==='webkit' ? webkit.launch() : chromium.launch({channel:'chrome'}))
@@ -22,8 +22,9 @@ test('portrait game saves exactly once, keeps private data off the board and res
   await page.goto(url)
   const settings=await page.evaluate(()=>JSON.parse(document.getElementById('house-settings').textContent))
   assert.equal(settings.quickStart,true)
-  assert.equal(settings.challenge.prize,'')
-  assert.equal(settings.challenge.id,'public-practice')
+  assert.equal(settings.challenge.level,4)
+  assert.equal(settings.challenge.discount,20)
+  assert.equal(settings.challenge.id,'encore-600-v1')
   assert.equal(settings.shareGame,true)
   await page.tap('#share-game')
   const shareLink=new URL(await page.getAttribute('.invite .facebook','href'))
@@ -43,16 +44,23 @@ test('portrait game saves exactly once, keeps private data off the board and res
     await page.waitForTimeout(next?330:100)
   }
   await page.tap('[data-action=join-score]')
+  assert.match(await page.innerText('.join .challenge'),/Join the 600 Club/i)
+  assert.match(await page.innerText('.join .challenge'),/20% off/)
   assert.equal(await page.locator('[name=visit] option').count(),6)
   await page.fill('[name=name]',privateName)
   await page.fill('[name=email]',email)
   await page.fill('[name=phone]','850 555 0142')
+  assert.equal(await page.inputValue('[name=phone]'),'(850) 555-0142')
   await page.selectOption('[name=visit]','2')
+  await page.selectOption('[name=shirtSize]','4XL')
   await page.check('[name=agree]')
-  await page.tap('#player-form button')
+  if (process.env.GOAT_MAIL_MOCK==='1') {
+    assert.equal(await page.isChecked('[name=thankYou]'),false)
+    await page.check('[name=thankYou]')
+  }
   await page.fill('[name=nickname]','sh1t')
-  await page.tap('#nickname button')
-  assert.match(await page.innerText('#nickname .problem'),/friendly/)
+  await page.tap('#player-form button')
+  assert.match(await page.innerText('#player-form .problem'),/friendly/)
   await page.fill('[name=nickname]',alias)
   let saved
   // Simulate loss of the first successful reply after the database has committed.
@@ -65,7 +73,7 @@ test('portrait game saves exactly once, keeps private data off the board and res
       await route.abort('connectionreset')
     } else await route.fulfill({response})
   })
-  await page.tap('#nickname button')
+  await page.tap('#player-form button')
   await page.waitForSelector('#nickname .problem:visible')
   assert.equal(errors.length,0,JSON.stringify(errors))
   await page.tap('#nickname button')

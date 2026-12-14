@@ -12,12 +12,16 @@ function entry(row) {
 }
 
 function clean(path, data) {
-  if (path === '/api/run') return select(data, ['ticket','seed'])
+  if (path === '/api/run') return select(data, ['ticket','seed','thankYou'])
   if (path === '/api/player') return select(data, ['player'])
-  const challenge = select(data.challenge, ['id','level','goal','prize'])
+  const challenge = select(data.challenge, ['id','level','goal','prize','discount','closesAt','closed'])
   challenge.winner = entry(data.challenge.winner)
+  challenge.champion = entry(data.challenge.champion)
   const results = { rows: data.rows.slice(0, 10).map(entry), challenge }
-  if (path === '/api/score') results.entry = entry(data.entry)
+  if (path === '/api/score') {
+    results.entry = entry(data.entry)
+    if (/^GL600-[0-9A-F]{18}$/.test(data.clubCode)) results.clubCode = data.clubCode
+  }
   return results
 }
 

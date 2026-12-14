@@ -2,7 +2,7 @@
    sends requests or asks for personal information. The game server opts in. */
 ;(function (root) {
   'use strict'
-  const { money, shifts, visits, rank, limit, registration, checkAlias } = GoatRecords
+  const { money, shifts, visits, shirtSizes, rank, limit, registration, checkAlias } = GoatRecords
   const config = document.getElementById('house-settings')
   const house = config && JSON.parse(config.textContent)
   const storageKey = 'goat-lips.top-ten.v1'
@@ -10,8 +10,47 @@
     .replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
   const boardTitle = level => shifts[level - 1] + ' · Top 10'
   const example = { goal: 600, level: 1, prize: '' }
+  const clubActive = c => c?.id === GoatRecords.club.id && !c.closed
+  function clubOffer(c, level, tips) {
+    if (!clubActive(c)) return ''
+    if (level !== c.level) return 'Play Encore to join the 600 Club. Earn $600 for 20% off the limited-edition shirt.'
+    if (tips >= c.goal) return 'You hit $600 on Encore! Register for 20% off the limited-edition 600 Club shirt.'
+    return 'Join the 600 Club! Earn $600 on Encore for 20% off the limited-edition shirt.'
+  }
+  function clubRules(c) {
+    const first = c.winner ? esc(c.winner.name) + ' won the first-to-$600 tee.' : 'First to $600 wins a free T-shirt.'
+    const time = c.closesAt ? ' Closes ' + new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',
+      month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(c.closesAt) + '.' : ''
+    return `<b>Join the 600 Club</b><small>Goat Lips Arcade · Encore only</small>
+      ${first} Earn $600+ for 20% off the limited-edition 600 Club tee.
+      Top score at close wins a high-score tee and bragging rights!${time}`
+  }
   let deviceRows = []
   let canSave = true
+
+  // Preserve other country codes and keep the caret next to the same digit
+  // when formatting a pasted number or an edit in the middle of the field.
+  function formatPhone(input) {
+    const raw = input.value
+    if (!/^\+?[\d ().-]*$/.test(raw)) return
+    const digits = raw.replace(/\D/g, '')
+    const country = raw.startsWith('+1') || (digits.length === 11 && digits.startsWith('1'))
+    if ((raw.startsWith('+') && !country) || digits.length > (country ? 11 : 10)) return
+    const local = digits.slice(country ? 1 : 0)
+    let formatted = country ? '+1' : ''
+    if (local) formatted += (country ? ' (' : '(') + local.slice(0, 3)
+    if (local.length >= 3) formatted += ')'
+    if (local.length > 3) formatted += ' ' + local.slice(3, 6)
+    if (local.length > 6) formatted += '-' + local.slice(6)
+    if (raw === formatted) return
+    const cursor = raw.slice(0, input.selectionStart).replace(/\D/g, '').length
+    input.value = formatted
+    if (cursor < digits.length) {
+      let i = 0, count = 0
+      while (count < cursor && i < formatted.length) if (/\d/.test(formatted[i++])) count++
+      input.setSelectionRange(i, i)
+    }
+  }
 
   function localTop(level) {
     try {
@@ -55,6 +94,10 @@
   }
 
   function challengeLine(challenge) {
+    if (clubActive(challenge)) return clubRules(challenge)
+    if (challenge?.id === GoatRecords.club.id && challenge.closed) {
+      return challenge.champion ? `600 Club closed. ${esc(challenge.champion.name)} won the high-score shirt with ${money(challenge.champion.tips)} on Encore!` : 'The 600 Club contest has closed.'
+    }
     const { goal, level, prize, winner } = challenge || example
     const target = money(goal) + ' on ' + shifts[level-1]
     if (winner) return `${esc(winner.name)} reached ${target} first. Beat the record for a shout-out!`
@@ -62,6 +105,7 @@
       : `Practice challenge · ${target}`
   }
   function scoreText(entry) {
+    if (entry.place > limit) return `${entry.name} earned ${money(entry.tips)} on Encore and joined the 600 Club at Goat Lips Arcade! Can you beat it?`
     return `${entry.name} made the ${shifts[entry.level-1]} Top 10 in Goat Lips Back Deck Rush with ${money(entry.tips)} in tips! Can you beat it?`
   }
 
@@ -125,23 +169,33 @@
     }
     function register(level, completed = false) {
       signup = { level, completed }
-      dialog('join', 'Goat Lips • Pensacola', 'Join the game', `
-        <p class="challenge">${icon('trophy')}<span>${challengeLine(challenge)}</span></p>
+      const offer = house.shirtOffer && clubActive(challenge)
+      const combined = completed && house.verifiedJoin
+      const heading = completed ? shifts[level-1] + ' · ' + money(final.run.shift.tips) + ' in tips' : 'Goat Lips • Pensacola'
+      dialog('join', heading, completed ? 'Register your score' : 'Join the game', `
+        <p class="challenge${offer ? ' tee-offer' : ''}">${icon(offer ? 'tee' : 'trophy')}<span>${challengeLine(challenge)}</span></p>
         <form id="player-form" autocomplete="on">
-          <label>Name<input name="name" autocomplete="name" placeholder="Your name" maxlength="90" required></label>
+          ${combined ? `<label>Public nickname<input name="nickname" autocomplete="off" placeholder="Nickname" maxlength="16" required autocorrect="off" value="${esc(final.name)}"></label>` : ''}
+          <label>${combined ? 'Name (private)' : 'Name'}<input name="name" autocomplete="name" placeholder="Your name" maxlength="90" required></label>
           <label>Email<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required></label>
-          <label>Phone<input name="phone" type="tel" autocomplete="tel" placeholder="Include area code" maxlength="26" required></label>
+          <label>Phone<input name="phone" type="tel" autocomplete="tel" placeholder="(850) 555-0123" maxlength="26" required></label>
           <label>How well do you know Goat Lips?
             <select name="visit" required><option value="">Choose one</option>
               ${visits.map((str,i) => `<option value="${i}">${esc(str)}</option>`).join('')}
             </select>
           </label>
-          <label class="permission"><input type="checkbox" name="agree" required><span>I agree that Goat Lips can keep my details for the game, visitor feedback and prize contact. My chosen nickname and score may appear on the board and Goat Lips Facebook Page.</span></label>
+          ${offer ? `<label>What size shirt do you wear?
+            <select name="shirtSize"><option value="">Choose a size (optional)</option>
+              ${shirtSizes.map(size => `<option>${esc(size)}</option>`).join('')}
+            </select>
+          </label>` : ''}
+          <label class="permission"><input type="checkbox" name="agree" required><span>Goat Lips may save my details for the game, feedback and prize contact, and share my nickname and score on the board and Facebook.</span></label>
+          ${completed && final?.run.thankYou ? '<label class="permission"><input type="checkbox" name="thankYou"><span>Email my first score once, with any club code.</span></label>' : ''}
           <p class="problem" role="alert" hidden></p>
-          <div class="actions"><button type="submit" class="key gold">${completed ? 'Continue to my score' : 'Join & play'}</button></div>
+          <div class="actions"><button type="submit" class="key gold">${combined ? 'Register my high score' : completed ? 'Continue to my score' : 'Join & play'}</button></div>
         </form>
         <button class="clue join-skip" type="button" data-action="guest">${completed ? 'Back to results' : 'Play as a guest'}</button>`)
-      if (challenge.prize && !challenge.winner) {
+      if (challenge.prize && !completed && !challenge.winner) {
         const notice = find('.challenge span')
         readBoard(challenge.level, true).then(() => {
           if (notice.isConnected) notice.innerHTML = challengeLine(challenge)
@@ -157,26 +211,46 @@
     }
     async function join(form) {
       const data = Object.fromEntries(new FormData(form))
+      const combined = signup.completed && house.verifiedJoin
+      if (combined) {
+        const { name, error } = checkAlias(data.nickname)
+        if (error) return problem(form, error)
+        final.name = name
+        delete data.nickname
+      }
       data.visit = data.visit === '' ? -1 : Number(data.visit)
       data.agree = data.agree === 'on'
+      data.thankYou = data.thankYou === 'on'
       const { error } = registration(data)
       if (error) return problem(form, error)
-      if (house.verifiedJoin && signup.completed) {
+      if (combined) {
         const { ticket, moves, ticks } = final.run
         Object.assign(data, { ticket, moves, ticks })
       }
       const save = form.querySelector('button')
       if (save.disabled) return
       save.disabled = true
+      form.querySelector('.problem').hidden = true
+      const buttonText = save.textContent
+      save.textContent = 'Registering…'
       try {
         const reply = await api('player', data)
         if (!form.isConnected) return
         session = { player: reply.player, expires: Date.now() + 30 * 60000 }
         guest = false
         form.reset()
-        if (signup.completed) showResults()
-        else begin(signup.level)
-      } catch (err) { problem(form, err.message); save.disabled = false }
+        if (signup.completed) {
+          showResults()
+          // Keep the public alias separate from the encrypted entry. A failed
+          // score request can be retried without entering private details again.
+          const nickname = find('#nickname')
+          if (combined && nickname) await submitName(nickname)
+        } else begin(signup.level)
+      } catch (err) {
+        problem(form, err.message)
+        save.disabled = false
+        save.textContent = buttonText
+      }
     }
 
     async function readBoard(level, shared) {
@@ -228,7 +302,8 @@
           : `<div class="empty-board">${icon('trophy')}<strong>First spot’s open!</strong><p>Finish ${shifts[level-1]} and save your score.</p></div>`
         container.rows = rows
         container.message = message
-        find('.board-base').innerHTML = `<p class="challenge">${message}</p>`
+        find('.board-base').innerHTML = `<p class="challenge"><span>${message}
+          ${clubActive(active) ? '<a class="club-shop" href="https://shop.goatlips.com/" target="_blank" rel="noopener noreferrer">See the 600 Club tee ↗</a>' : ''}</span></p>`
         if (oldId) {
           const index = rows.findIndex(row => row.id === oldId)
           const button = container.querySelectorAll('button')[index] || find('.board-tabs [aria-pressed=true]')
@@ -249,7 +324,7 @@
     }
 
     function completed(run) {
-      final = { run, rows:null, entry:null, loading:false, error:'', name:'', saving:false }
+      final = { run, rows:null, entry:null, loading:false, error:'', name:'', saving:false, clubCode:'' }
     }
     async function checkPosition() {
       const result = final
@@ -271,9 +346,13 @@
       if (tips <= 0) { block.hidden = true; return }
       if (entry) {
         const result = entry.distinction === 'prize' ? 'You won ' + esc(challenge.prize) + '!'
-          : entry.distinction === 'record' ? 'New record!' : 'You made the Top 10!'
+          : final.clubCode ? 'Welcome to the 600 Club!' : entry.distinction === 'record' ? 'New record!' : 'You made the Top 10!'
         block.innerHTML = `<div class="saved-place"><strong>${result}</strong>
           <p>#${entry.place} · ${esc(entry.name)} · ${shared ? shifts[level-1] : canSave ? 'On this device' : 'This session'}</p></div>
+          ${final.clubCode ? `<div class="club-pass"><p>20% off the limited-edition 600 Club shirt. Keep this code and use your registration email.</p>
+            <button type="button" class="clue" data-action="copy-club">${esc(final.clubCode)}</button>
+            <small role="status">Tap to copy your private code</small>
+            <a class="club-shop" href="https://shop.goatlips.com/#club=${encodeURIComponent(final.clubCode)}" target="_blank" rel="noopener noreferrer">See the 600 Club tee ↗</a></div>` : ''}
           ${action('share-score','Share on Facebook','facebook','facebook')}`
         return
       }
@@ -287,21 +366,25 @@
         return
       }
       const place = rank(rows, tips)
-      if (!place) {
+      const qualifies = shared && clubActive(challenge) && level === challenge.level && tips >= challenge.goal
+      if (!place && !qualifies) {
         block.innerHTML = `<p class="cutoff">${money(rows[limit - 1].tips + 1)} would make the ${shifts[level-1]} Top 10.</p>`
         return
       }
-      const badge = `<strong>${icon('trophy')} #${place} · ${shared ? boardTitle(level) : 'Top 10 on this device'}</strong>`
+      const badge = place ? `<strong>${icon('trophy')} #${place} · ${shared ? boardTitle(level) : 'Top 10 on this device'}</strong>`
+        : `<strong>${icon('tee')} 600 Club · Encore</strong>`
       if (shared && (!session || session.expires < Date.now())) {
-        block.innerHTML = badge + action('join-score','Enter your score','plain')
+        const offer = house.shirtOffer && clubOffer(challenge, level, tips)
+        block.innerHTML = badge + (offer ? `<p class="prize-callout">${offer}</p>` : '') +
+          action('join-score',qualifies ? 'Join the 600 Club' : 'Register your high score',offer ? 'gold' : 'plain')
         return
       }
-      block.innerHTML = badge + `
+      block.innerHTML = badge + (qualifies ? `<p class="prize-callout">${clubOffer(challenge,level,tips)}</p>` : '') + `
         <form id="nickname">
           <div class="name-entry">
             <input name="nickname" autocomplete="off" aria-label="Public nickname" maxlength="16"
               placeholder="Public nickname" value="${esc(name)}" autocorrect="off" required>
-            <button type="submit" class="key">Save</button>
+            <button type="submit" class="key">${qualifies ? 'Join' : 'Save'}</button>
           </div>
           <p class="problem" role="alert" hidden></p>
         </form>`
@@ -320,6 +403,7 @@
           : localSubmit(name, shift)
         if (result !== final) return
         if (reply.challenge) challenge = reply.challenge
+        result.clubCode = reply.clubCode || ''
         result.entry = reply.entry
         result.rows = reply.rows
         if (reply.entry && form.isConnected) chime()
@@ -435,6 +519,20 @@
         selection.addRange(range)
       }
     }
+    async function copyClub() {
+      const line = find('.club-pass small')
+      if (!line || !final?.clubCode) return
+      try {
+        await navigator.clipboard.writeText(final.clubCode)
+        line.textContent = 'Code copied!'
+      } catch {
+        const range = document.createRange()
+        range.selectNodeContents(find('[data-action=copy-club]'))
+        getSelection().removeAllRanges()
+        getSelection().addRange(range)
+        line.textContent = 'Copy this code or save a screenshot'
+      }
+    }
     async function nativeShare() {
       const message = find('.share-help')
       try { await navigator.share({ files:[pictureFile], title:'Goat Lips · Back Deck Rush' }) }
@@ -467,6 +565,7 @@
       else if (id === 'share-score') shareCard(final.entry)
       else if (id === 'copy-game' || id === 'send-game') invite(id === 'send-game')
       else if (id === 'copy-score') copyCaption()
+      else if (id === 'copy-club') copyClub()
       else if (id === 'native-share') nativeShare()
       else if (id === 'join-score') register(final.run.shift.level, true)
       else if (id === 'check-score') checkPosition()
@@ -482,7 +581,28 @@
       if (event.target.id === 'player-form') join(event.target)
       else if (event.target.id === 'nickname') submitName(event.target)
     })
+    panel.addEventListener('beforeinput', event => {
+      const field = event.target
+      if (field.name !== 'phone' || field.selectionStart !== field.selectionEnd || !event.cancelable) return
+      // WebKit computes the default deletion range before beforeinput.
+      // Replace a separator and its adjacent digit together, then reformat.
+      const at = field.selectionStart
+      let from = at, to = at
+      if (event.inputType === 'deleteContentBackward') {
+        const start = field.value.slice(0, at).replace(/[() -]+$/, '').length
+        if (start !== at) from = Math.max(0, start - 1)
+      } else if (event.inputType === 'deleteContentForward') {
+        const end = field.value.length - field.value.slice(at).replace(/^[() -]+/, '').length
+        if (end !== at) to = Math.min(field.value.length, end + 1)
+      }
+      if (from !== to) {
+        event.preventDefault()
+        field.setRangeText('',from,to,'start')
+        formatPhone(field)
+      }
+    })
     panel.addEventListener('input', event => {
+      if (event.target.name === 'phone' && !event.isComposing) formatPhone(event.target)
       if (final && event.target.name === 'nickname') final.name = event.target.value
     })
     return { enter, completed, renderPlacement, back, handle, displayBoard, resetPlayer,

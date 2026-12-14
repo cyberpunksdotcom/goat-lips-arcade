@@ -8,6 +8,27 @@
       "when": 1797201284158,
       "tag": "0000_familiar_glorian",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797211426356,
+      "tag": "0001_numerous_bulldozer",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797212471018,
+      "tag": "0002_encore_club",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797213403058,
+      "tag": "0003_delivery_claims",
+      "breakpoints": true
     }
   ]
 }

@@ -30,20 +30,23 @@ export function tickets(secret, season, now = Date.now) {
   function start(level) {
     if (!validLevel(level)) throw new GameError('Unknown shift.')
     const seed = randomBytes(4).readInt32LE(0)
-    const raw = [level, seed, now(), opaque()].join('.')
+    const raw = [level, seed, now(), opaque(), 'v2'].join('.')
     return { seed, ticket: raw + '.' + sign(raw).toString('base64url') }
   }
   function read(ticket) {
     const err = new GameError('That game ticket expired. Please start a new shift.', 409)
     if (typeof ticket !== 'string' || ticket.length > 144) throw err
     const fields = ticket.split('.')
-    if (fields.length !== 5) throw err
+    // Existing signed games can finish under their original rules for up
+    // to 24 hours. Only the signed ticket can select the old penalties.
+    const version = fields.length === 5 ? 1 : 2
+    if (version === 2 && (fields.length !== 6 || fields[4] !== 'v2')) throw err
     const mac = Buffer.from(fields.pop(), 'base64url')
     if (mac.length !== 32 || !timingSafeEqual(sign(fields.join('.')), mac)) throw err
     const [level, seed, created, run] = fields
     const elapsed = now() - Number(created)
     if (elapsed < 0 || elapsed > 86400000) throw err
-    return { run, level: Number(level), seed: Number(seed), elapsed }
+    return { run, level: Number(level), seed: Number(seed), elapsed, version }
   }
   return { start, read }
 }
@@ -51,7 +54,7 @@ export function tickets(secret, season, now = Date.now) {
 export function verifyRun(ticket, { moves, ticks }) {
   const invalid = () => { throw new GameError('That run could not be verified. Please try another shift.', 422) }
   const { level, seed, elapsed } = ticket
-  const shift = new GoatShift(level, seed)
+  const shift = new GoatShift(level, seed, ticket.version)
   const maxTime = shift.duration || 3600
   if (!Number.isSafeInteger(ticks) || ticks < 1 || ticks > fps * maxTime ||
       ticks * 1000 / fps > elapsed + 900 || !Array.isArray(moves) ||

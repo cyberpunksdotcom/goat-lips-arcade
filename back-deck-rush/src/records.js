@@ -5,11 +5,15 @@
   const shifts = ['Open Mic', 'Pub Jam', 'Headliner', 'Encore']
   const visits = [
     'What the heck is Goat Lips?',
-    'Heard of you but never been',
-    "I’ve been before",
+    'Heard of you, but never been.',
+    "I’ve been before.",
     'Love this place!',
-    "I’m a regular",
+    "I’m a regular.",
   ]
+  const shirtSizes = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', 'Another size']
+  // The same offer is used by both hosted shells and the score verifier.
+  const club = Object.freeze({ id:'encore-600-v1', level:4, goal:600, discount:20,
+    prize:'a free Goat Lips Arcade T-shirt', closesAt:null })
   const fps = 60
   const limit = 10
   const money = n => '$' + n.toLocaleString('en-US')
@@ -51,8 +55,12 @@
       return { error: 'Enter a phone number with area code.' }
     if (!Number.isInteger(data.visit) || !visits[data.visit])
       return { error: 'Choose how well you know Goat Lips.' }
+    // Older players and people who want to pick a size later can leave it blank.
+    const shirtSize = data.shirtSize ?? ''
+    if (shirtSize !== '' && !shirtSizes.includes(shirtSize))
+      return { error: 'Choose a shirt size from the list or leave it blank.' }
     if (data.agree !== true) return { error: 'Confirm the contact and public score notice to enter.' }
-    return { contact: { name, email, phone, visit: data.visit } }
+    return { contact: { name, email, phone, visit: data.visit, shirtSize } }
   }
 
   // Always simulate at 60 Hz. The server runs these very same steps from a
@@ -84,7 +92,7 @@
       return this.shift.pick(item)
     }
   }
-  const api = { shifts, visits, fps, limit, money, validLevel, rank, checkAlias, registration, RecordedShift }
+  const api = { shifts, visits, shirtSizes, club, fps, limit, money, validLevel, rank, checkAlias, registration, RecordedShift }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.GoatRecords = api
 })(globalThis)

@@ -20,7 +20,9 @@ test('Vercel serves a complete, shareable game without contacting the board on l
     const html = await response.text()
     assert.equal(settings(html).origin, origin)
     assert.equal(settings(html).quickStart, true)
-    assert.equal(settings(html).challenge.prize, '')
+    const {goal,level,discount,closesAt,prize}=settings(html).challenge
+    assert.deepEqual([goal,level,discount,closesAt],[600,4,20,null])
+    assert.match(prize,/free Goat Lips Arcade T-shirt/)
     assert.ok(html.includes('property="og:url" content="'+origin+'/"'))
     assert.ok(html.includes('property="og:image" content="'+origin+'/assets/back-deck-rush.png"'))
     assert.ok(html.includes('id="start"'))
@@ -71,14 +73,14 @@ test('score routes never forward staff requests, off-site posts or excessive bod
 })
 
 test('only the game fields flow back. Credentials, headers and query strings stay behind', async () => {
-  const privateInfo = {email:'private@example.test', phone:'850 555 0123', visit:3, contact:'private', player:'private'}
+  const privateInfo = {email:'private@example.test', phone:'850 555 0123', visit:3, contact:'private', player:'private', shirtSize:'4XL', clubCode:'private'}
   const row = {id, level:1, name:'Opener', tips:520, ...privateInfo}
-  const challenge = {id:'public-practice',level:1,goal:600,prize:'',winner:row,...privateInfo}
+  const challenge = {id:'encore-600-v1',level:4,goal:600,prize:'T-shirt',winner:row,champion:row,...privateInfo}
   const cases = [
     [new Request(origin+'/api/board/1?email=private'),'/api/board/1',{rows:[row],challenge}],
     [post('/api/score',{name:'Opener'}),'/api/score',{entry:row,rows:[row],challenge}],
     [post('/api/player',privateInfo),'/api/player',{player:'accepted',...{contact:'private'}}],
-    [post('/api/run',{level:1}),'/api/run',{seed:45,ticket:'valid',extra:'private'}]
+    [post('/api/run',{level:1}),'/api/run',{seed:45,ticket:'valid',thankYou:true,extra:'private'}]
   ]
   for (const [request, path, reply] of cases) {
     request.headers.set('Cookie','session=private')
@@ -94,9 +96,9 @@ test('only the game fields flow back. Credentials, headers and query strings sta
     assert.match(response.headers.get('cache-control'), /no-store/)
     assert.equal(response.headers.get('set-cookie'), null)
     const data = await response.json()
-    assert.doesNotMatch(JSON.stringify(data), /private|850 555|visit/)
+    assert.doesNotMatch(JSON.stringify(data), /private|850 555|visit|4XL/)
     if (reply.rows) assert.equal(data.rows[0].tips, 520)
-    if (reply.ticket) assert.equal(data.ticket, 'valid')
+    if (reply.ticket) { assert.equal(data.ticket, 'valid'); assert.equal(data.thankYou,true) }
     if (reply.player) assert.equal(data.player, 'accepted')
   }
 })

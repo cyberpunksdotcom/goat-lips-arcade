@@ -7,7 +7,16 @@
   const menu = byId('menu'), hint = byId('hint'), banner = byId('banner')
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   const sound = new GoatSound()
-  const dishes = ['GL Club', 'House ale', 'Pretzel', 'Soup', 'Tacos']
+  // Row order in the illustrated 4 × 3 sheet. Names stay independent of
+  // the five playable categories and the current keyboard positions.
+  const artwork = [
+    'Muffuletta', 'Club Sandwich', 'Cuban Sandwich', 'Italian Sub',
+    'Cream Ale', 'Coffee Stout', 'Amber Ale', 'Domestic Beer',
+    'Pretzel', 'Chips & Queso', 'House Burger', 'Pot Roast Plate',
+  ]
+  const dishName = i => shift.menu[i]
+  const dishButton = item => menu.querySelector(`[data-item="${item}"]`)
+  const keyFor = item => shift.tiles.indexOf(item) + 1
   const guests = ['Pelican', 'Fox', 'Gator', 'Raccoon', 'Black cat', 'Hound']
   const shifts = [
     { title: 'Open Mic', room: 'Covered deck', art: 'stage' },
@@ -23,7 +32,10 @@
   // Use the same stage coordinates in the shift, its thumbnail, and the tour.
   const players = art => art === 'jam'
     ? '<span class="band" aria-hidden="true"><span class="guitarist"></span></span>' : ''
-  const food = i => `<span class="food f${i}" aria-hidden="true"></span>`
+  const food = name => {
+    const i = artwork.indexOf(name)
+    return `<span class="food" data-food="${name}" aria-hidden="true" style="--col:${i % 4};--row:${Math.floor(i / 4)}"></span>`
+  }
   const money = n => '$' + n.toLocaleString('en-US')
   const formatTime = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0')
   const display = (el, value) => { if (el.textContent !== value) el.textContent = value }
@@ -153,8 +165,9 @@
   function showHelp() {
     dialog('help', 'Goat Lips • Pensacola', 'How to play', `
       <ol class="lessons">
-        <li><span class="example">${food(0)}</span><p><strong>Match the order.</strong> Tap a dish on the counter or use keys 1–5. Serve every item in the bubble, in any order.</p></li>
-        <li><span class="example">${icon('time')}</span><p><strong>Beat the clock.</strong> The guest with the least time gets the dish first. Work fast for bigger tips. Wrong picks cost tips.</p></li>
+        <li><span class="example">${food('Muffuletta')}</span><p><strong>Match the order.</strong> Tap the pictures or press 1–5. Serve items in any order. The guest with the least time gets first dibs.</p></li>
+        <li><span class="example"><span class="food jar-art"></span></span><p><strong>Watch the shuffle.</strong> Tiles move after each completed order. Tap the tip jar or press S to shuffle for free.</p></li>
+        <li><span class="example">${icon('time')}</span><p><strong>Beat the clock.</strong> A wrong pick costs $3 and takes 1.5 seconds off the most urgent order. Repeated mistakes cost more.</p></li>
         <li><span class="example">${icon('double-note')}</span><p><strong>Get the band going.</strong> Serve five guests in a row without a mistake for eight seconds of double tips.</p></li>
         <li><span class="example">${icon('star')}</span><p><strong>Earn a star.</strong> Hit the tip goal to open the next shift. In Encore, keep going until three guests leave.</p></li>
       </ol>
@@ -375,11 +388,14 @@
     return { x: rect.left - layer.left + rect.width / 2, y: rect.top - layer.top + rect.height / 2 }
   }
   function toss(item, destination) {
-    if (motion.matches || !destination || !menu.children[item]) return
-    const from = center(menu.children[item].querySelector('.food'))
+    if (motion.matches || !destination) return
+    // A finished order may already have rotated the menu. Throw the
+    // picture the player actually picked, before re-dealing the counter.
+    const source = dishButton(item).querySelector('.food')
+    const from = center(source)
     const to = center(destination)
-    const el = document.createElement('span')
-    el.className = 'food tossed f' + item
+    const el = source.cloneNode()
+    el.classList.add('tossed')
     el.style.left = from.x + 'px'
     el.style.top = from.y + 'px'
     // Sample a shallow parabola. Travel time stays short enough for a second tap.
@@ -423,7 +439,52 @@
   }
   function orderSummary() {
     return shift.slots.filter(Boolean).map(guest =>
-      guests[guest.guest] + ' wants ' + guest.items.map(i => dishes[i]).join(' and ')).join('. ')
+      guests[guest.guest] + ' wants ' + guest.items.map(dishName).join(' and ')).join('. ')
+  }
+
+  // Numbers belong to counter positions. Score replays use stable menu IDs,
+  // so an extra shuffle never changes the guests, their orders or the score.
+  function renderMenu(shuffled = false) {
+    const animate = shuffled && !motion.matches && !!menu.animate
+    const previous = new Map()
+    if (animate) {
+      for (const button of menu.children) previous.set(+button.dataset.item, button.getBoundingClientRect())
+    }
+    const opener = ready ? shift.slots.find(Boolean).items[0] : -1
+    shift.tiles.forEach((item, index) => {
+      const button = menu.children[index]
+      const name = dishName(item)
+      if (button.dataset.name === name) return
+      button.dataset.item = item
+      button.dataset.name = name
+      button.classList.toggle('suggest', item === opener)
+      button.classList.remove('down')
+      button.setAttribute('aria-label', `Serve ${name}, key ${index + 1}`)
+      button.innerHTML = `<kbd>${index + 1}</kbd>${food(name)}<span class="dish-name">${name}</span>`
+    })
+    if (!animate) return
+    const jar = byId('tip-panel').querySelector('.jar')
+    jar.animate([{rotate:'0deg'}, {rotate:'-16deg'}, {rotate:'14deg'}, {rotate:'-7deg'}, {rotate:'0deg'}],
+      { duration: 270, easing: 'ease-out' })
+    for (const button of menu.children) {
+      const origin = previous.get(+button.dataset.item)
+      button.getAnimations().forEach(animation => {
+        if (animation.id === 'deal') animation.cancel()
+      })
+      const here = button.getBoundingClientRect()
+      button.animate([
+        { translate: `${origin.x - here.x}px ${origin.y - here.y}px`, scale: .88 },
+        { translate: '0 0', scale: 1 },
+      ], { id: 'deal', duration: 165, easing: 'cubic-bezier(.2,.64,.3,1)' })
+    }
+  }
+  function shuffleMenu() {
+    if (!shift || shift.done || modal) return
+    shift.shuffle()
+    renderMenu(true)
+    renderSeats()
+    sound.fx('click')
+    announce('Tiles shuffled. ' + orderSummary())
   }
   function renderSeats() {
     for (let i = 0; i < 3; i++) {
@@ -451,12 +512,13 @@
         seat.order = guest.querySelector('.order')
         seat.gauge = guest.querySelector('.patience span')
       }
-      if (order && seat.items !== order.items.join()) {
-        seat.items = order.items.join()
+      const keys = order?.items.map(keyFor).join()
+      if (order && seat.items !== keys) {
+        seat.items = keys
         seat.order.innerHTML = order.items.map(item =>
-          `<span class="request" data-need="${item}">${food(item)}<kbd>${item + 1}</kbd></span>`).join('')
+          `<span class="request" data-need="${item}">${food(dishName(item))}<kbd>${keyFor(item)}</kbd></span>`).join('')
         seat.bubble.setAttribute('aria-label', guests[order.guest] + ' wants ' +
-          order.items.map(n => dishes[n]).join(', '))
+          order.items.map(dishName).join(', '))
       }
     }
   }
@@ -484,7 +546,7 @@
     const isRush = shift.rush > 0
     display(byId('tips'), money(shift.tips))
     const goal = shift.thresholds[shift.stars]
-    display(byId('goal'), !shift.duration ? '· Lives' : goal ? '· Goal ' + money(goal) : '· All stars')
+    display(byId('goal'), !shift.duration ? 'Lives' : goal ? 'Goal ' + money(goal) : 'All stars')
     byId('stars').innerHTML = shift.duration ? stars(shift.stars) :
       `<span class="hearts" role="img" aria-label="${3 - shift.missed} lives left">${symbols('heart', 3, 3 - shift.missed)}</span>`
     byId('notes').hidden = isRush
@@ -504,6 +566,7 @@
   }
 
   function process(events) {
+    let feedback = ''
     for (const event of events) {
       const seat = seats[event.slot]
       switch (event.type) {
@@ -514,15 +577,22 @@
         case 'serve':
           sound.fx('serve', event.streak)
           popup(seat.bubble, '+' + money(event.tip), 'tip', event.rush ? 'Double tips' : '')
+          renderMenu(true)
           break
         case 'miss':
           sound.fx('miss')
           // A late frame can include both arrival and departure of an unseen guest.
           if (seat.id === event.id) popup(seat.bubble, shift.duration ? 'Missed!' : '−1 life', 'wrong')
+          renderMenu()
           break
         case 'wrong':
           sound.fx('wrong')
-          popup(menu.children[event.item], event.penalty ? '−' + money(event.penalty) : 'Oops!', 'wrong')
+          popup(dishButton(event.item), event.penalty ? '−' + money(event.penalty) : 'Oops!', 'wrong')
+          feedback = 'Wrong pick. ' + money(event.penalty) + ' lost. '
+          if (event.timePenalty && shift.slots[event.slot]) {
+            popup(seat.bubble, '−' + event.timePenalty + 's', 'wrong')
+            feedback += guests[shift.slots[event.slot].guest] + ' lost ' + event.timePenalty + ' seconds. '
+          }
           break
         case 'rush':
           sound.setRush(true)
@@ -543,7 +613,7 @@
     if (events.length) {
       renderSeats()
       renderScore()
-      announce(orderSummary() || 'Counter clear. ' + money(shift.tips) + ' in tips.')
+      announce(feedback + (orderSummary() || 'Counter clear. ' + money(shift.tips) + ' in tips.'))
     }
     renderTime()
   }
@@ -574,6 +644,7 @@
     shift = new GoatShift(level, round?.seed ?? Math.floor(Math.random() * 4294967296))
     run = new GoatRecords.RecordedShift(shift)
     run.ticket = round?.ticket
+    run.thankYou = round?.thankYou === true
     ready = true
     lastStars = 0
     lastSecond = -1
@@ -596,12 +667,10 @@
       customers.append(seat)
       seats.push({ node: seat })
     }
-    const opener = shift.slots[first].items[0]
     menu.style.setProperty('--count', shift.menuSize)
-    menu.innerHTML = dishes.slice(0, shift.menuSize).map((name, i) =>
-      `<button type="button" class="dish${i === opener ? ' suggest' : ''}" data-item="${i}"
-        aria-label="Serve ${name}, key ${i + 1}" aria-keyshortcuts="${i + 1}">
-        <kbd>${i + 1}</kbd>${food(i)}<span class="dish-name">${name}</span></button>`).join('')
+    menu.innerHTML = shift.tiles.map((_, i) =>
+      `<button type="button" class="dish" aria-keyshortcuts="${i + 1}"></button>`).join('')
+    renderMenu()
     hint.hidden = false
     hint.innerHTML = level === 1 ? 'Tap the matching dish to start' :
       level === 4 ? 'Three lives · Match a dish to start' : 'Match a dish to start'
@@ -613,7 +682,7 @@
     menu.querySelector('.suggest').focus({ preventScroll: true })
   }
   function serve(item) {
-    if (!shift || modal || shift.done || !menu.children[item]) return
+    if (!shift || modal || shift.done || !dishButton(item)) return
     if (ready) {
       if (!shift.slots.some(order => order?.items.includes(item))) {
         hint.textContent = 'Look for the dish in the bubble'
@@ -631,7 +700,7 @@
       advance(performance.now())
       if (shift.done || shift.cooldown > 0 || !shift.slots.some(Boolean)) return
     }
-    const button = menu.children[item]
+    const button = dishButton(item)
     button.classList.add('down')
     setTimeout(() => button.classList.remove('down'), 95)
     process(run.pick(item))
@@ -668,6 +737,7 @@
   byId('log').addEventListener('click', () => handleAction('log'))
   byId('help').addEventListener('click', () => { sound.fx('click'); showHelp() })
   byId('pause-game').addEventListener('click', pause)
+  byId('tip-panel').addEventListener('click', shuffleMenu)
   byId('sound-toggle').addEventListener('click', () => { sound.unlock(); audioSwitch() })
   byId('fullscreen').addEventListener('click', fullScreen)
   menu.addEventListener('click', e => {
@@ -690,7 +760,7 @@
     if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return
     const key = e.key.toLowerCase()
     if (e.target.matches?.('input, select, textarea') && key !== 'escape' && key !== 'tab') return
-    if (e.repeat && (key === ' ' || key === 'enter' || /^[1-5mpf]$/.test(key))) {
+    if (e.repeat && (key === ' ' || key === 'enter' || /^[1-5mpfs]$/.test(key))) {
       e.preventDefault()
       return
     }
@@ -727,7 +797,8 @@
     }
     if (shift) {
       if (key === 'escape' || key === 'p') { e.preventDefault(); pause() }
-      else if (/^[1-5]$/.test(key)) { e.preventDefault(); serve(Number(key) - 1) }
+      else if (key === 's') { e.preventDefault(); shuffleMenu() }
+      else if (/^[1-5]$/.test(key)) { e.preventDefault(); serve(shift.tiles[Number(key) - 1]) }
     } else if (key === 'enter' && !e.target.closest('button')) {
       e.preventDefault()
       prepare(1)

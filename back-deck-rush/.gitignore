@@ -2,6 +2,7 @@ node_modules/
 .vercel/
 /build/arcade/
 /Goat Lips - Back Deck Rush.html
+/Goat-Lips-Email-Preview.html
 /stage-concepts/
 /docs/art-direction.md
 /docs/art-prompts.md
@@ -24,3 +25,6 @@ playwright-report/
 *-contacts.csv
 # Hosted copy has its own private Sites source repository.
 /sites/goat-lips-back-deck-rush/
+
+# Private production artwork and local proofs
+/build/merch/

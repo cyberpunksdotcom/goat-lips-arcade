@@ -10,7 +10,7 @@ Work the counter at Goat Lips in Pensacola. Match the orders, earn tips and get 
 
 Tap **Share** on the title screen to copy the link, share to Facebook or choose another app on supported phones. You can also use the [game artwork](assets/back-deck-rush.png) with a post.
 
-Save a qualifying result with **Enter your score**. The public Top 10 is shared across devices and starts fresh after the private playtest. Shift unlocks, personal bests and sound preferences stay in your browser. If you saved a score in the initial phone release, look under **Top 10 → This device** for it. The [private online desk](https://goat-lips-back-deck-rush.chivalrouspike.chatgpt.site/desk) handles the hosted game’s registrations.
+Save a qualifying result with **Register your high score**. The public Top 10 is shared across devices and starts fresh after the private playtest. Shift unlocks, personal bests and sound preferences stay in your browser. If you saved a score in the initial phone release, look under **Top 10 → This device** for it. The [private online desk](https://goat-lips-back-deck-rush.chivalrouspike.chatgpt.site/desk) handles the hosted game’s registrations.
 
 **On this Mac**, double-click [Play Goat Lips.command](Play%20Goat%20Lips.command). It opens the game in your default browser. Keep its Terminal window open while playing. If the server is already running, [open the game here](http://127.0.0.1:4317/). The shared edition includes registration, score verification and the Top 10 database.
 
@@ -23,13 +23,16 @@ Save a qualifying result with **Enter your score**. The public Top 10 is shared 
 | Headliner | Main stage | 60 seconds | $260 | $600 | $1,200 |
 | Encore | Fire pit | Three walkouts | — | — | — |
 
-Tap a dish or press **1–5** to match a picture. The clock starts with your first correct choice. Finish any order in any sequence. If two guests want the same thing, the guest with less patience gets it first. Speed and streaks earn bigger tips. Wrong choices cost tips.
+Tap a dish or press **1–5** to match a picture. The clock starts with your first correct choice. Finish any order in any sequence. If two guests want the same thing, the guest with less patience gets it first. Speed and streaks earn bigger tips. A miss starts at $3 and takes 1.5 seconds off the most urgent guest’s patience. Repeated misses cost more.
+
+The menu uses at most five tiles. After each complete order the tiles move. The numbered keys follow their new positions. The tip jar shuffles them again for free. Rotating sandwiches, drinks and plates stay in place as menu choices until all guests who requested them are served or leave.
 
 Serve five guests in a row without a wrong dish or a walkout for **eight seconds of double tips**. Finish a timed shift with at least one star to unlock the next one. Use **Shifts** to replay a favorite. Scores, unlocks and settings stay on this browser when local storage is available.
 
 | Control | Action |
 | --- | --- |
 | Tap, click or 1–5 | Serve a menu item |
+| Tap the tip jar or press S | Shuffle without changing any orders |
 | Enter | Start a shift or activate the focused control |
 | P or Escape | Pause or resume |
 | M | Toggle sound |
@@ -42,9 +45,9 @@ Serve five guests in a row without a wrong dish or a walkout for **eight seconds
 
 [Goat Lips Desk.command](Goat%20Lips%20Desk.command) shows the standings and a count for each of the five visit answers. The menu offers a private contact export, a separate winner export and Page delivery status. Keep the Mac account with those files restricted to staff.
 
-The shared edition offers guest play. Players who opt into the house competition provide their name, email, phone and visit answer. Only a chosen public nickname and game results appear on the board, on scorecards or in posts. The board refreshes every 15 seconds. A player can choose to share a scorecard even when automatic posting is off.
+The shared edition offers guest play. Players who opt into the house competition provide their name, email, phone and visit answer. A T-shirt size is optional. Only a chosen public nickname and game results appear on the board, on scorecards or in posts. The board refreshes every 15 seconds. A player can choose to share a scorecard even when automatic posting is off.
 
-The public game runs a **$600 Open Mic practice challenge**. It offers no prize. Automatic Facebook Page posts are off. Read the [operator guide](docs/operating.md) for the promotion, data handling and Facebook setup.
+The **600 Club** runs on Encore only. Register the first $600 or higher score for a free shirt. Every registered Encore score of at least $600 earns 20% off the [limited-edition tee](https://shop.goatlips.com/), including scores outside the Top 10. The highest registered Encore score at closing wins the high-score shirt. The owner can set the closing time in the private desk. Automatic Facebook Page posts are off. Read the [operator guide](docs/operating.md) for the promotion, data handling and Facebook setup.
 
 ## Deployment
 

@@ -48,6 +48,9 @@ function simulate({ seed, ticket }, player, level=1, count=1, name='Blue') {
 
 test('all five familiarity choices, private registration validation and nickname moderation', () => {
   assert.equal(visits.length,5)
+  assert.equal(registration(contact).contact.shirtSize,'')
+  assert.equal(registration({...contact,shirtSize:'2XL'}).contact.shirtSize,'2XL')
+  for (const shirtSize of ['=INVALID', 'XXL', ['L'], 1]) assert.ok(registration({...contact,shirtSize}).error)
   for (let visit = 0; visit < 5; visit++) assert.equal(registration({ ...contact,visit }).contact.visit, visit)
   for (const extra of [{ visit:-1 },{ visit:5 },{ visit:'2' },{ email:'hi' },{ name:'' },{ phone:'1234' },{ agree:false }])
     assert.ok(registration({ ...contact, ...extra }).error)
@@ -261,4 +264,27 @@ test('practice tickets, registrations and visit counts stay out of a fresh promo
   const rehearsal = openHouse(config)
   try { assert.deepEqual([...rehearsal.contacts()].map(p => p.visit), [visits[1]]) }
   finally { rehearsal.close() }
+})
+
+test('the server verifies pre-update penalties only for signed unexpired legacy rounds', () => {
+  const { tickets, verifyRun } = require('../server/rules.mjs')
+  const { createHmac } = require('node:crypto')
+  const key = 'fixture-secret', season = 'demo', time=1700000000000
+  let now = time
+  const house = tickets(key, season, () => now)
+  const current = house.start(1)
+  const raw = [1, current.seed, time, 'old-player-run'].join('.')
+  const oldTicket = raw + '.' + createHmac('sha256',key).update('goat-run-v1:demo:'+raw).digest('base64url')
+  const shift = new GoatShift(1,current.seed)
+  const round = new Round(shift)
+  round.pick(shift.slots.find(Boolean).items[0])
+  round.advance(1.3)
+  round.pick((shift.slots.find(Boolean).items[0]+1)%3)
+  round.advance(45)
+  now += 46000
+  assert.equal(verifyRun(house.read(oldTicket),round).tips,5)
+  assert.equal(verifyRun(house.read(current.ticket),{...round,version:1}).tips,4)
+  assert.throws(()=>house.read(current.ticket.replace('.v2.', '.')),/expired/)
+  now += 86400000
+  assert.throws(()=>house.read(oldTicket),/expired/)
 })

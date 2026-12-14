@@ -83,6 +83,32 @@ test('single HTML starts offline with no side files and serves the first order b
   assert.ok(await page.isVisible('#start'))
 })
 
+test('the tip jar and S redeal every tile and keep order pictures and keys in sync', async t => {
+  const page = await open(t,{virtual:true,touch:true,viewport:{width:390,height:844}})
+  await page.tap('#start')
+  const layout=async()=>page.evaluate(()=>{
+    const buttons=[...document.querySelectorAll('.dish')]
+    for (const request of document.querySelectorAll('.guest:not(.leaving) .request')) {
+      const number=request.querySelector('kbd').textContent
+      const button=buttons[Number(number)-1]
+      if (button.dataset.item!==request.dataset.need || button.getAttribute('aria-keyshortcuts')!==number ||
+        button.dataset.name!==request.querySelector('.food').dataset.food ||
+        button.querySelector('.food').dataset.food!==button.dataset.name) throw Error('Order and tiles disagree')
+    }
+    return buttons.map(b=>b.dataset.item)
+  })
+  let before = await layout()
+  for (const act of [()=>page.tap('#tip-panel'),()=>page.keyboard.press('s'),()=>page.tap('.suggest')]) {
+    await act()
+    const after=await layout()
+    assert.equal(after.length,3)
+    assert.ok(before.every((item,i)=>item!==after[i]))
+    assert.equal(await page.innerText('#clock'),'0:45')
+    assert.equal(await page.innerText('#tips'),await page.isVisible('.suggest')?'$0':'$7')
+    before=after
+  }
+})
+
 test('keyboard, help, blur pause, wrong picks, recovery, restart, and timeout', async t => {
   const page = await open(t, { virtual: true })
   await page.keyboard.press('m')
@@ -90,19 +116,20 @@ test('keyboard, help, blur pause, wrong picks, recovery, restart, and timeout', 
   await page.keyboard.press('Enter')
   await advance(page, 20000)
   assert.equal(await page.locator('#clock').textContent(), '0:45')
-  const first = await page.locator('.request').first().getAttribute('data-need')
-  await page.keyboard.press(String(+first + 1))
+  const first = await page.locator('.request kbd').first().textContent()
+  await page.keyboard.press(first)
   assert.equal(await page.locator('#tips').textContent(), '$7')
   await advance(page, 1400)
   assert.equal(await page.locator('#clock').textContent(), '0:44')
-  const other = await page.locator('.request').first().getAttribute('data-need')
-  await page.keyboard.press(String((+other + 1) % 3 + 1))
-  assert.equal(await page.locator('#tips').textContent(), '$5')
-  await page.keyboard.press(String(+other + 1))
-  assert.equal(await page.locator('#tips').textContent(), '$5')
+  const other = await page.locator('.guest:not(.leaving) .request kbd').first().textContent()
+  await page.keyboard.press(String(+other % 3 + 1))
+  assert.equal(await page.locator('#tips').textContent(), '$4')
+  assert.equal(await page.locator('.wrong').allTextContents().then(tags => tags.includes('−1.5s')), true)
+  await page.keyboard.press(other)
+  assert.equal(await page.locator('#tips').textContent(), '$4')
   await advance(page, 500)
-  await page.keyboard.press(String(+other + 1))
-  assert.equal(await page.locator('#tips').textContent(), '$12')
+  await page.keyboard.press(other)
+  assert.equal(await page.locator('#tips').textContent(), '$10')
   await page.evaluate(() => dispatchEvent(new Event('blur')))
   assert.ok(await page.isVisible('.panel.paused'))
   await advance(page, 50100)
@@ -316,11 +343,24 @@ test('two clients use one board, private sign-up, public score, winner and Faceb
   await page.tap('#start')
   assert.match(await page.locator('.join .challenge').textContent(),/Save the first \$7\+ Open Mic score/)
   assert.deepEqual(await page.locator('[name=visit] option').allTextContents(),[
-    'Choose one','What the heck is Goat Lips?', 'Heard of you but never been','I’ve been before','Love this place!','I’m a regular',
+    'Choose one','What the heck is Goat Lips?', 'Heard of you, but never been.','I’ve been before.','Love this place!','I’m a regular.',
   ])
   await page.fill('[name=name]','Private Player')
   await page.fill('[name=email]','mike@example.test')
-  await page.fill('[name=phone]','850 555 0199')
+  const phone = page.locator('[name=phone]')
+  assert.equal(await phone.getAttribute('placeholder'), '(850) 555-0123')
+  await phone.pressSequentially('850')
+  assert.equal(await phone.inputValue(), '(850)')
+  await phone.press('Backspace')
+  assert.equal(await phone.inputValue(), '(85')
+  await phone.pressSequentially('05550199')
+  assert.equal(await phone.inputValue(), '(850) 555-0199')
+  await phone.fill('+44 20 7946 0182')
+  assert.equal(await phone.inputValue(), '+44 20 7946 0182')
+  await phone.fill('+18505550199')
+  assert.equal(await phone.inputValue(), '+1 (850) 555-0199')
+  await phone.fill('850 555 0199')
+  assert.equal(await phone.inputValue(), '(850) 555-0199')
   await page.selectOption('[name=visit]', '0')
   await page.check('[name=agree]')
   await page.tap('#player-form button')

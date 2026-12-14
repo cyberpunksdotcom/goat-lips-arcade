@@ -588,3 +588,109 @@ test('pacing and thresholds separate masher, beginner, casual, skilled, and pro 
   const skiSurv = avgSurv(skilled);
   assert.ok(begSurv > 45 && begSurv < casSurv && casSurv < skiSurv);
 });
+
+test('menu rotates all twelve choices, holds outstanding requests and shuffles only on completion', () => {
+  const seen = new Set();
+  for (let level = 1; level <= 4; level++) {
+    const game = new GoatShift(level, 20711);
+    const withoutManual = new GoatShift(level, 20711);
+    const open = new Map();
+    let partial = 0, completed = 0;
+    for (let turn = 0; turn < 400 && !game.done; turn++) {
+      const before = [...game.tiles];
+      game.shuffle();
+      assert.ok(game.tiles.every((item, i) => item !== before[i]));
+      assert.deepEqual(game.tiles.slice().sort(), [0,1,2,3,4].slice(0, game.menuSize));
+      assert.equal(new Set(game.menu).size, game.menuSize);
+      assert.deepEqual(game.slots, withoutManual.slots);
+      assert.deepEqual(game.menu, withoutManual.menu);
+      for (const guest of game.slots.filter(Boolean)) {
+        const request = guest.order.map(id => game.menu[id]);
+        if (!open.has(guest.id)) open.set(guest.id, request);
+        assert.deepEqual(request, open.get(guest.id), 'a pending item changed on the counter');
+        request.forEach(name => seen.add(name));
+      }
+      const guest = game.slots.find(Boolean);
+      if (guest) {
+        const normal = [...game.tiles], menu = [...game.menu];
+        const item = guest.items[0];
+        const events = game.pick(item);
+        assert.deepEqual(events, withoutManual.pick(item));
+        if (events.some(e => e.type === 'serve')) {
+          assert.ok(normal.every((value, index) => game.tiles[index] !== value));
+          completed++;
+        } else {
+          assert.deepEqual(game.tiles, normal);
+          assert.deepEqual(game.menu, menu);
+          partial++;
+        }
+      }
+      assert.deepEqual(game.tick(.62), withoutManual.tick(.62));
+      assert.equal(game.tips, withoutManual.tips);
+    }
+    assert.ok(partial > 0 && completed > 10);
+  }
+  assert.deepEqual(seen, new Set(['Muffuletta','Club Sandwich','Cuban Sandwich','Italian Sub',
+    'Cream Ale','Coffee Stout','Amber Ale','Domestic Beer','Pretzel','Chips & Queso','House Burger','Pot Roast Plate']));
+});
+
+test('two pending beer requests survive a serve and a jar shuffle, then the beer changes', () => {
+  const game = new GoatShift(3, 74);
+  const beer = game.menu[1];
+  game.slots = [
+    {id:1, guest:0, items:[1], order:[1], patience:4, maxPatience:8},
+    {id:2, guest:2, items:[1], order:[1], patience:6, maxPatience:8},
+    null
+  ];
+  game.pick(1);
+  game.shuffle();
+  assert.equal(game.menu[1], beer);
+  assert.equal(game.slots[0], null);
+  assert.deepEqual(game.slots[1].items, [1]);
+  game.pick(1);
+  assert.notEqual(game.menu[1], beer);
+});
+
+test('errors take $3 and 1.5s from only the most urgent customer, without a shuffle or shift time loss', () => {
+  const game = new GoatShift(3, 74);
+  game.tips = 9;
+  game.slots = [
+    {id:1, guest:0, items:[0], patience:4, maxPatience:8},
+    {id:2, guest:2, items:[1], patience:2, maxPatience:8},
+    null
+  ];
+  const layout = [...game.tiles];
+  const [wrong] = game.pick(2);
+  assert.equal(wrong.slot, 1);
+  assert.equal(wrong.penalty, 3);
+  assert.equal(wrong.timePenalty, 1.5);
+  assert.equal(game.tips, 6);
+  assert.equal(game.slots[0].patience, 4);
+  assert.equal(game.slots[1].patience, .5);
+  assert.equal(game.remaining, 60);
+  assert.deepEqual(game.tiles, layout);
+  game.tick(.46);
+  const miss = game.pick(2);
+  assert.deepEqual(miss.map(e=>e.type), ['wrong','miss']);
+  assert.equal(game.missed, 1);
+  assert.equal(game.slots[1], null);
+  assert.deepEqual(game.tiles, layout);
+  game.tick(.1);
+  assert.equal(game.missed, 1);
+});
+
+test('a final wrong pick can end Encore immediately and never charges a negative tip', () => {
+  const game = new GoatShift(4, 280);
+  const guest = game.slots.find(Boolean);
+  guest.patience = .35;
+  game.tips = 1;
+  game.missed = 2;
+  const events = game.pick(game.tiles.find(item=>!guest.items.includes(item)));
+  assert.deepEqual(events.map(e=>e.type), ['wrong','miss','finish']);
+  assert.equal(events[0].penalty, 1);
+  assert.equal(events[0].timePenalty, .35);
+  assert.equal(game.missed, 3);
+  assert.equal(game.done, true);
+  assert.equal(game.tips, 0);
+  assert.deepEqual(game.tick(1), []);
+});

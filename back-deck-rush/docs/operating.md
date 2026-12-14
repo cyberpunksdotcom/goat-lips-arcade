@@ -4,11 +4,23 @@
 
 [Open the public game](https://arcade.goatlips.com/) or [scan the QR code](../Goat-Lips-Arcade-QR.png). Anyone with the link can tap **Start shift** to play in portrait mode without an account. To invite a friend, tap **Share** and choose **Copy link**, **Facebook** or **More apps** where available. The [game artwork](../assets/back-deck-rush.png) is ready to attach to a post.
 
-On a qualifying result, **Enter your score** lets players provide their name, email, phone, one of the five visit answers and a public nickname. The public **Top 10** is separate from the private playtest. Players can share a saved score as a challenge link. Only the nickname and game results are public. If you have results from the initial device-only version, **This device** shows those separately.
+On a qualifying result, **Register your high score** lets players provide their name, email, phone, one of the five visit answers, an optional shirt size and a public nickname. The public **Top 10** is separate from the private playtest. Players can share a saved score as a challenge link. Only the nickname and game results are public. If you have results from the initial device-only version, **This device** shows those separately.
 
 The [online desk](https://goat-lips-back-deck-rush.chivalrouspike.chatgpt.site/desk) is restricted to the signed-in owner. It shows a registration count and offers a private CSV download after confirmation. The online board and registrations live in a separate D1 database. No Mac database, contact file or key was copied to the Site. The online game uses separate encrypted registrations and its own secret settings. Keep the original `GOAT_KEY` and restrict the `GOAT_DESK_EMAIL` setting to the owner.
 
-The public game has a $600 Open Mic practice goal. It offers no prize and sends no automatic Facebook Page posts. Players can still share a link or save a scorecard picture. The settings and commands below apply to the separate Node edition on the Mac.
+### 600 Club on Encore
+
+The running board keeps earlier results. Only new verified Encore scores accepted during the contest count toward prizes. The first verified $600+ submission wins a free tee. Each qualifying submission gets a private 20% code for the limited-edition shirt, even if the score falls outside the ten public spots. The shop checks the code and registration email together. The game never puts the code in a social post or a public scorecard. Players should save it before leaving the results screen.
+
+The contest starts with no deadline. Set a future date and time in the private desk using Pensacola local time. Clear it before closing to keep the contest open. At the deadline the highest registered contest score wins the high-score shirt. Earlier entries break ties. Scores saved after closing can still make the leaderboard. The desk export identifies both shirt awards and includes the private club code for each player's best qualifying score. Use it to contact winners. There is no automatic prize order or automatic Facebook Page post.
+
+### Form delivery
+
+The desk counts submissions saved to D1. Resend uses the verified mail.goatlips.com sender. The secret GOAT_ALERT_EMAIL receives one staff alert for each new registration. The alert links to the desk without exposing contact details. Opted-in players get one receipt per email address after their first verified score is saved. It includes the first score, rank, guests served, best streak and any code issued on that score. A receipt accepted by Resend may still bounce. Confirm actual delivery in Resend. The two delivery records are independent, and a mail error leaves the saved registration and score intact. No historical entries are enrolled.
+
+The shop uses GOAT_SHOP_KEY for order handoffs. Only order references and delivery states live in the handoff table. Check any references flagged on the desk against Stripe and Printify before placing another order.
+
+The settings and commands below apply to the separate Node edition on the Mac.
 
 ## Test on this Mac
 

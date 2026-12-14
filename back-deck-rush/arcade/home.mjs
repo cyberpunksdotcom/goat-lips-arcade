@@ -1,8 +1,9 @@
 import { service } from './service.mjs'
+import rules from '../src/records.js'
 
 const settings = {
-  challenge: { id:'public-practice', level:1, goal:600, prize:'' },
-  quickStart:true, clientCards:true, deviceScores:true,
+  challenge: rules.club,
+  shirtOffer:true, quickStart:true, clientCards:true, deviceScores:true,
   verifiedJoin:true, shareQuery:true, shareGame:true
 }
 const safe = text => text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')

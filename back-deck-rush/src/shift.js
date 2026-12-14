@@ -11,10 +11,20 @@
   var WRONG_COOLDOWN = 0.45;
   var WRONG_MASH_EXTEND = 0.2;
   var WRONG_MAX_COOLDOWN = 0.9;
-  var WRONG_TIP_PENALTY = 2;
+  var WRONG_TIP_PENALTY = 3;
+  var WRONG_SECONDS = 1.5;
   var WRONG_HEAT_STEP = 2;
-  var WRONG_MAX_PENALTY = 8;
+  var WRONG_MAX_PENALTY = 9;
   var WRONG_HEAT_DECAY_SECONDS = 4.0;
+  // One tile per category. Orders keep the same menu ID throughout a
+  // shift, even when the picture at that position is dealt elsewhere.
+  var MENU = [
+    ['Muffuletta', 'Club Sandwich', 'Cuban Sandwich', 'Italian Sub'],
+    ['Cream Ale', 'Coffee Stout', 'Amber Ale', 'Domestic Beer'],
+    ['Pretzel'],
+    ['Chips & Queso'],
+    ['House Burger', 'Pot Roast Plate']
+  ];
 
   var LEVEL_CONFIGS = {
     1: {
@@ -87,7 +97,7 @@
   }
 
   class GoatShift {
-    constructor(level, seed) {
+    constructor(level, seed, rulesVersion = 2) {
       var lvl = Number(level);
       if (!Number.isInteger(lvl) || !Object.prototype.hasOwnProperty.call(LEVEL_CONFIGS, lvl)) {
         throw new RangeError('GoatShift level must be an integer 1..4');
@@ -97,6 +107,7 @@
       var cfg = LEVEL_CONFIGS[lvl];
 
       this.level = lvl;
+      this.rulesVersion = rulesVersion;
       this.seed = normalizedSeed;
       this.duration = cfg.duration;
       this.remaining = cfg.duration;
@@ -119,6 +130,14 @@
 
       this._config = cfg;
       this._rng = createRng(normalizedSeed);
+      // The layout and menu rotation must never change the arrival stream.
+      // Replays record the selected item, not its changing position on screen.
+      this._layoutRng = createRng(normalizedSeed ^ 0x9f743ac1);
+      this._menuRng = createRng(normalizedSeed ^ 0x5a2d4783);
+      this.tiles = Array.from({ length: cfg.menuSize }, (_, i) => i);
+      this.menu = [];
+      this._choices = this.tiles.map(() => []);
+      this.tiles.forEach(item => this._rotateItem(item));
       this._nextId = 1;
       this._lastGuest = -1;
       this._spawnedCount = 0;
@@ -136,6 +155,42 @@
 
     _randRange(min, max) {
       return min + this._rng() * (max - min);
+    }
+
+    shuffle() {
+      if (this.done) return;
+      // Sattolo's shuffle moves every tile, even with just three choices.
+      for (var i = this.tiles.length - 1; i > 0; i--) {
+        var j = Math.floor(this._layoutRng() * i);
+        [this.tiles[i], this.tiles[j]] = [this.tiles[j], this.tiles[i]];
+      }
+    }
+
+    _rotateItem(item) {
+      // Cycle through every option before repeating, avoiding an immediate
+      // repeat when a fresh set of choices becomes available.
+      var options = MENU[item];
+      if (options.length === 1) {
+        this.menu[item] = options[0];
+        return;
+      }
+      var pool = this._choices[item];
+      if (!pool.length) pool.push(...options);
+      var choices = pool.filter(name => name !== this.menu[item]);
+      var name = choices[Math.floor(this._menuRng() * choices.length)];
+      this.menu[item] = name;
+      pool.splice(pool.indexOf(name), 1);
+    }
+
+    _clearSlot(slot) {
+      var guest = this.slots[slot];
+      this.slots[slot] = null;
+      this._slotInitialCounts[slot] = 0;
+      // Only rotate items from this guest's original order. Guests sharing
+      // a category keep their selection until the last request is filled.
+      for (const item of guest.order || []) {
+        if (!this.slots.some(g => g && g.order?.includes(item))) this._rotateItem(item);
+      }
     }
 
     _activeGuestCount() {
@@ -351,6 +406,7 @@
       var guestObj = {
         id: id,
         guest: guest,
+        order: items.slice(),
         items: items,
         patience: maxPatience,
         maxPatience: maxPatience
@@ -403,6 +459,23 @@
       return events;
     }
 
+    _miss(slot, events) {
+      var guest = this.slots[slot];
+      guest.patience = 0;
+      this._clearSlot(slot);
+      this.missed++;
+      this.streak = 0;
+      this.notes = 0;
+      events.push({ type: 'miss', slot, id: guest.id, guest: guest.guest, missed: this.missed });
+      if (this.level === 4 && this.missed >= ENCORE_MAX_MISSED) {
+        this.done = true;
+        events.push({ type: 'finish', reason: 'missed', tips: this.tips,
+          stars: 0, served: this.served, missed: this.missed });
+      } else if (this._activeGuestCount() === 0) {
+        this._spawnTimer = Math.min(this._spawnTimer, this._config.emptyRefillDelay);
+      }
+    }
+
     _step(step, events) {
       var dt = this.level < 4 ? Math.min(step, this.remaining) : step;
       if (dt <= 0) {
@@ -453,36 +526,8 @@
 
         guestObj.patience -= dt;
         if (guestObj.patience <= 1e-9) {
-          guestObj.patience = 0;
-          this.slots[i] = null;
-          this._slotInitialCounts[i] = 0;
-          this.missed++;
-          this.streak = 0;
-          this.notes = 0;
-          events.push({
-            type: 'miss',
-            slot: i,
-            id: guestObj.id,
-            guest: guestObj.guest,
-            missed: this.missed
-          });
-
-          if (this.level === 4 && this.missed >= ENCORE_MAX_MISSED) {
-            this.done = true;
-            events.push({
-              type: 'finish',
-              reason: 'missed',
-              tips: this.tips,
-              stars: 0,
-              served: this.served,
-              missed: this.missed
-            });
-            return;
-          }
-
-          if (this._activeGuestCount() === 0 && this._spawnTimer > this._config.emptyRefillDelay) {
-            this._spawnTimer = this._config.emptyRefillDelay;
-          }
+          this._miss(i, events);
+          if (this.done) return;
         }
       }
 
@@ -532,42 +577,15 @@
       }
     }
 
-    pick(itemIndex) {
-      var events = [];
-      if (this.done) return events;
-      if (typeof itemIndex !== 'number' || !Number.isInteger(itemIndex) || itemIndex < 0 || itemIndex >= this.menuSize) {
-        return events;
-      }
-
-      // Brief fumble lockout penalizes blind mashing
-      if (this.cooldown > 0) {
-        this.mistakes++;
-        this.streak = 0;
-        this.notes = 0;
-        var mashHeat = Math.floor(this._mistakeHeat);
-        var rawMashPenalty = Math.min(WRONG_MAX_PENALTY, WRONG_TIP_PENALTY + mashHeat * WRONG_HEAT_STEP);
-        var mashPenalty = Math.min(this.tips, rawMashPenalty);
-        this.tips -= mashPenalty;
-        this._updateStars();
-        this._mistakeHeat = Math.min(4, this._mistakeHeat + 1);
-        this.cooldown = Math.min(WRONG_MAX_COOLDOWN, this.cooldown + WRONG_MASH_EXTEND);
-        events.push({
-          type: 'wrong',
-          item: itemIndex,
-          penalty: mashPenalty,
-          cooldown: this.cooldown,
-          reason: 'cooldown'
-        });
-        return events;
-      }
-
-      // Find the most urgent guest requesting this item
+    // A wrong choice affects just the most urgent guest. Use the same
+    // tie-breaks as a correct delivery when several guests are waiting.
+    _urgentSlot(itemIndex) {
       var bestSlot = -1;
       var bestGuest = null;
       for (var i = 0; i < SLOT_COUNT; i++) {
         var g = this.slots[i];
         if (g === null) continue;
-        if (g.items.indexOf(itemIndex) === -1) continue;
+        if (itemIndex !== undefined && !g.items.includes(itemIndex)) continue;
 
         if (bestGuest === null) {
           bestSlot = i;
@@ -586,28 +604,51 @@
         }
       }
 
+      return bestSlot;
+    }
+
+    pick(itemIndex) {
+      var events = [];
+      if (this.done || !Number.isInteger(itemIndex) || itemIndex < 0 || itemIndex >= this.menuSize) {
+        return events;
+      }
+
+      var locked = this.cooldown > 0;
+      var bestSlot = locked ? -1 : this._urgentSlot(itemIndex);
       if (bestSlot === -1) {
         this.mistakes++;
         this.streak = 0;
         this.notes = 0;
         var heatLevel = Math.floor(this._mistakeHeat);
-        var rawPenalty = Math.min(WRONG_MAX_PENALTY, WRONG_TIP_PENALTY + heatLevel * WRONG_HEAT_STEP);
+        // Previously signed rounds retain the old $2–$8 penalty and timers.
+        var legacy = this.rulesVersion === 1;
+        var rawPenalty = Math.min(legacy ? 8 : WRONG_MAX_PENALTY,
+          (legacy ? 2 : WRONG_TIP_PENALTY) + heatLevel * WRONG_HEAT_STEP);
         var penalty = Math.min(this.tips, rawPenalty);
         this.tips -= penalty;
         this._updateStars();
         this._mistakeHeat = Math.min(4, this._mistakeHeat + 1);
-        this.cooldown = Math.min(WRONG_MAX_COOLDOWN, WRONG_COOLDOWN + heatLevel * 0.12);
+        this.cooldown = Math.min(WRONG_MAX_COOLDOWN,
+          locked ? this.cooldown + WRONG_MASH_EXTEND : WRONG_COOLDOWN + heatLevel * 0.12);
+        var slot = this._urgentSlot();
+        var waiting = this.slots[slot];
+        var timePenalty = waiting && !legacy ? Math.min(WRONG_SECONDS, waiting.patience) : 0;
         events.push({
           type: 'wrong',
           item: itemIndex,
-          penalty: penalty,
+          slot, penalty, timePenalty,
           cooldown: this.cooldown,
-          reason: 'mismatch'
+          reason: locked ? 'cooldown' : 'mismatch'
         });
+        if (timePenalty) {
+          waiting.patience -= timePenalty;
+          if (waiting.patience <= 1e-9) this._miss(slot, events);
+        }
         return events;
       }
 
       // Deliver dish to the selected guest
+      var bestGuest = this.slots[bestSlot];
       var removeIdx = bestGuest.items.indexOf(itemIndex);
       bestGuest.items.splice(removeIdx, 1);
 
@@ -633,8 +674,8 @@
         this.tips += tip;
         this._updateStars();
 
-        this.slots[bestSlot] = null;
-        this._slotInitialCounts[bestSlot] = 0;
+        this._clearSlot(bestSlot);
+        this.shuffle();
 
         events.push({
           type: 'serve',

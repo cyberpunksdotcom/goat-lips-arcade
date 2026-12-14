@@ -1,6 +1,7 @@
-import { env } from 'cloudflare:workers'
-import { board, register, start, submit } from '../../../server/house.mjs'
+import { env, waitUntil } from 'cloudflare:workers'
+import { board, clubDiscount, notifySignup, orderHandoff, register, start, submit, thankPlayer } from '../../../server/house.mjs'
 import { GameError } from '../../../server/rules.mjs'
+import banner from '../../../server/back-deck.jpg?inline'
 
 export const dynamic = 'force-dynamic'
 const headers = { 'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'no-referrer' }
@@ -37,8 +38,23 @@ async function route(req: Request) {
       if (req.headers.get('sec-fetch-site')==='cross-site' || (origin && origin!==url.origin))
         throw new GameError('Please use the game to submit your score.',403)
       if (pathname==='/api/run') return json(start(env,(await body(req,256)).level),201)
-      if (pathname==='/api/player') return json(await register(env,await body(req,320000)),201)
-      if (pathname==='/api/score') return json(await submit(env,await body(req,320000)))
+      if (pathname==='/api/club') return json({discount:await clubDiscount(env,await body(req,1024))})
+      if (pathname==='/api/shop') return json(await orderHandoff(env,req.headers.get('authorization'),await body(req,256)))
+      if (pathname==='/api/player') {
+        const data = await register(env,await body(req,320000))
+        if (env.GOAT_ALERT_EMAIL && env.RESEND_API_KEY)
+          waitUntil(notifySignup(env,data.player).catch(()=>console.error('Could not process a signup alert.')))
+        return json(data,201)
+      }
+      if (pathname==='/api/score') {
+        const result = await submit(env,await body(req,320000))
+        if (result.entry && env.RESEND_API_KEY) {
+          waitUntil(thankPlayer(env,result.entry.id,{banner}).catch(() => {
+            console.error('Could not process a score thank-you.')
+          }))
+        }
+        return json(result)
+      }
     }
     return json({error:'Unknown request.'},404)
   } catch (err) {
