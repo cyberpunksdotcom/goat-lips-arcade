@@ -32,38 +32,55 @@ img{max-width:100%;height:auto;display:block}
 .dlg-wrap[hidden]{display:none}
 .dlg{width:min(520px,100%);background:#c0c0c0;color:#000;border:3px outset #fff;font:14px/1.45 var(--old);box-shadow:6px 6px 0 #000}
 .dlg-t{background:linear-gradient(90deg,#000080,#1084d0);color:#fff;font-weight:700;padding:4px 8px;display:flex;justify-content:space-between;align-items:center}
-.dlg-t button{font:700 13px var(--old);width:26px;height:24px;background:#c0c0c0;border:2px outset #fff;cursor:pointer}
+.dlg-t button{font:700 13px var(--old);width:26px;height:24px;color:#000;background:#c0c0c0;border:2px outset #fff;cursor:pointer}
 .dlg-b{display:flex;gap:14px;padding:16px;align-items:flex-start}
 .dlg-b .warn{flex:none;width:40px;height:40px;border-radius:50%;background:#ffde00;border:2px solid #000;display:grid;place-items:center;font:900 26px Arial}
 .dlg-b p{margin:0;text-transform:uppercase;font-size:13px}
 .dlg-f{text-align:center;padding:0 0 14px}
-.dlg-f button{font:14px var(--old);min-width:96px;min-height:44px;background:#c0c0c0;border:2px outset #fff;cursor:pointer;outline:1px dotted #000;outline-offset:-6px}
+.dlg-f button{font:700 15px var(--old);min-width:96px;min-height:44px;color:#000;background:#d4d0c8;border:2px outset #fff;cursor:pointer;outline:1px dotted #000;outline-offset:-6px;-webkit-text-fill-color:#000}
+.dlg-f button:active{border-style:inset}
+.dlg-f button:focus-visible{outline:2px solid #000080}
 </style>
-<div class="dlg-wrap" id="welcome" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
- <div class="dlg">
-  <div class="dlg-t"><span id="dlg-title">Message from webpage</span><button type="button" data-close aria-label="Close">×</button></div>
+<div class="dlg-wrap" id="welcome" role="dialog" aria-modal="true" aria-labelledby="dlg-h1">
+ <div class="dlg one">
+  <div class="dlg-t"><span>Message from webpage</span><button type="button" data-close aria-label="Close">×</button></div>
   <div class="dlg-b"><div class="warn" aria-hidden="true">!</div>
-   <p>SEA-GOAT NAVIGATOR IS PREFERRED OVER ALL OTHER BROWSERS FOR VIEWING THIS SITE. TO FULLY ENJOY THE AUDIO &amp; VISUAL EFFECTS OF THE SEA-GOAT, PLEASE ALLOW JAVA APPLETS, TURN ON YOUR SOUND BLASTER AND SET YOUR MONITOR TO 800 x 600 [EXCEPT ON MOBILE PHONES &amp; TABLETS]. ENSURING YOUR SPEAKERS ARE PLUGGED IN WILL PERFECT THE EXPERIENCE. [PLEASE RELOAD THIS PAGE TO CONFIRM THESE MESSAGE DETAILS AGAIN] HOPE YOU ENJOY, AND MAY THE SEA-GOAT ALWAYS RICHLY TOAST YOU. SO IT IS FOAMED.</p></div>
+   <div><h2 id="dlg-h1">This site requires Java.</h2>
+   <p>Also speakers, an 800&nbsp;x&nbsp;600 monitor and an open mind.</p></div></div>
   <div class="dlg-f"><button type="button" id="dlg-ok">OK</button></div>
  </div>
 </div>
-<div class="dlg-wrap" id="welcome2" role="dialog" aria-modal="true" aria-labelledby="dlg2-title" hidden>
- <div class="dlg" style="transform:translate(18px,22px) rotate(-1.5deg)">
-  <div class="dlg-t"><span id="dlg2-title">Security Warning</span><button type="button" data-next aria-label="Close">×</button></div>
-  <div class="dlg-b"><div class="warn" aria-hidden="true">?</div>
-   <p>DO YOU WANT TO INSTALL AND RUN "SEA-GOAT BELL CONTROLS" SIGNED BY CAPRICORNUS SYSTEMS AND DISTRIBUTED BY THE GULF? THIS CONTROL WILL RING A BELL. IT CANNOT BE STOPPED. IT CAN ONLY BE RUNG.</p></div>
+<div class="dlg-wrap" id="welcome2" role="dialog" aria-modal="true" aria-labelledby="dlg-h2" hidden>
+ <div class="dlg two" style="transform:translate(18px,22px) rotate(-1.5deg)">
+  <div class="dlg-t"><span>Security Warning</span><button type="button" data-next aria-label="Close">×</button></div>
+  <div class="dlg-b"><div class="warn" aria-hidden="true">!</div>
+   <div><h2 id="dlg-h2">Install Sea-Goat Bell Controls?</h2>
+   <p>It rings a bell. It cannot be stopped.</p></div></div>
   <div class="dlg-f"><button type="button" data-next>YES</button> <button type="button" data-next>ALSO YES</button></div>
  </div>
 </div>
-<div class="dlg-wrap" id="welcome3" role="dialog" aria-modal="true" aria-labelledby="dlg3-title" hidden>
- <div class="dlg" style="transform:translate(-14px,40px) rotate(1.2deg)">
-  <div class="dlg-t"><span id="dlg3-title">Sea-Goat Navigator</span><button type="button" data-next aria-label="Close">×</button></div>
-  <div class="dlg-b"><div class="warn" aria-hidden="true">★</div>
-   <p>COSMIC INTENSITY IS SET TO 300%. ARE YOU READY TO BE TOASTED BY THE SEA-GOAT? (YOU CAN TURN IT DOWN WITH THE DIAL IN THE CORNER. NOBODY HAS EVER TURNED IT DOWN.)</p></div>
+<div class="dlg-wrap" id="welcome3" role="dialog" aria-modal="true" aria-labelledby="dlg-h3" hidden>
+ <div class="dlg three" style="transform:translate(-14px,40px) rotate(1.2deg)">
+  <div class="dlg-t"><span>SEA-GOAT NAVIGATOR</span><button type="button" data-next aria-label="Close">×</button></div>
+  <div class="dlg-b"><img class="dlg-goat" src="img/goat.png" alt="" width="64" height="55">
+   <div><h2 id="dlg-h3">Cosmic intensity: 300%</h2>
+   <p>Ready to be toasted by the Sea-Goat?</p></div></div>
   <div class="dlg-f"><button type="button" data-next>YES!!!</button> <button type="button" data-next>YES!!!!!!</button></div>
  </div>
 </div>
-
+<style>
+.dlg-b{align-items:center}
+.dlg-b h2{margin:0 0 6px;font:900 clamp(20px,5vw,26px)/1.12 var(--arvo);color:#000;text-transform:uppercase}
+.dlg-b p{margin:0;font:16px/1.45 var(--old);color:#000;text-transform:none}
+.dlg.two .dlg-t{background:linear-gradient(90deg,#7a0000,#e00000)}
+.dlg.two .warn{background:#e00000;color:#fff}
+.dlg.two h2{color:#9a0000}
+.dlg.three{border-color:#ffe600}
+.dlg.three .dlg-t{background:linear-gradient(90deg,#d40000,#e06a00,#0a8a00,#0050d0,#7a00c0,#d40000);background-size:200% 100%;animation:slide 2s linear infinite}
+.dlg.three h2{color:#b00000;font-size:clamp(24px,6.4vw,32px)}
+.dlg-goat{flex:none;width:64px;animation:spin 1.4s linear infinite}
+.dlg.three .dlg-f button{background:linear-gradient(#fff36b,#ffc400);border-color:#fff7c8;font-size:17px}
+</style>
 <style>
 .boot{position:fixed;inset:0;z-index:70;display:grid;place-items:center;align-content:center;gap:14px;background:#000;color:var(--lime);font:700 15px "Courier New",monospace;text-align:center;padding:20px;animation:bootout .01s 2.6s forwards}
 @keyframes bootout{to{visibility:hidden;opacity:0}}
@@ -464,7 +481,7 @@ h2.head{font:700 clamp(28px,4.6vw,44px)/1.05 var(--arvo);text-align:center;color
 .dial summary{cursor:pointer;padding:0 10px;min-height:40px;display:flex;align-items:center;gap:6px;background:linear-gradient(90deg,#800080,#ff00ff);color:#fff}
 .dial summary::before{content:"⚙";font-size:16px}
 .dial div{display:flex;flex-wrap:wrap;gap:4px;padding:6px;max-width:300px}
-.dial-b{font:700 12px var(--old);min-height:40px;padding:4px 8px;background:#c0c0c0;border:2px outset #fff;cursor:pointer}
+.dial-b{font:700 12px var(--old);min-height:40px;padding:4px 8px;color:#000;background:#c0c0c0;border:2px outset #fff;cursor:pointer}
 .dial-b[aria-pressed=true]{border-style:inset;background:#ffe600}
 .flyer{position:fixed;left:0;z-index:8;pointer-events:none;display:flex;align-items:center;animation:fly var(--dur,7s) linear forwards}
 .flyer.rev{animation-name:flyrev}
