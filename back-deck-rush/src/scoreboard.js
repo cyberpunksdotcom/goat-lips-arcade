@@ -52,14 +52,31 @@
     }
   }
 
+  function localHouseName() {
+    const used = new Set(deviceRows.map(row => row.name.toLowerCase()))
+    const fresh = GoatRecords.houseNames.filter(name => !used.has(name.toLowerCase()))
+    const pool = fresh.length ? fresh : GoatRecords.houseNames
+    return pool[Math.floor(Math.random() * pool.length)]
+  }
   function localTop(level) {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey))
-      if (Array.isArray(saved) && canSave) deviceRows = saved.filter(row =>
-        row && GoatRecords.validLevel(row.level) && Number.isSafeInteger(row.tips) && row.tips > 0 &&
-        typeof row.name === 'string' && checkAlias(row.name).name === row.name &&
-        Number.isSafeInteger(row.served) && Number.isSafeInteger(row.streak) &&
-        Number.isInteger(row.place) && row.place > 0 && row.place <= limit && typeof row.id === 'string')
+      if (Array.isArray(saved) && canSave) {
+        deviceRows = saved.filter(row =>
+          row && GoatRecords.validLevel(row.level) && Number.isSafeInteger(row.tips) && row.tips > 0 &&
+          typeof row.name === 'string' && !checkAlias(row.name).error &&
+          Number.isSafeInteger(row.served) && Number.isSafeInteger(row.streak) &&
+          Number.isInteger(row.place) && row.place > 0 && row.place <= limit && typeof row.id === 'string')
+        // Upgrade older device scores once, without deleting their points.
+        let changed = false
+        for (const row of deviceRows) {
+          const { name } = checkAlias(row.name)
+          if (name === row.name) continue
+          row.name = name ?? localHouseName()
+          changed = true
+        }
+        if (changed) localStorage.setItem(storageKey, JSON.stringify(deviceRows))
+      }
     } catch { canSave = false }
     return deviceRows.filter(row => row.level === level).sort((a,b) => b.tips - a.tips).slice(0,limit)
   }
@@ -68,6 +85,7 @@
     const rows = localTop(level)
     const place = rank(rows, tips)
     if (!place) return { rows, entry: null }
+    if (name === null) name = localHouseName()
     const entry = { level, tips, served, streak, place, name, id: Date.now().toString(36) + Math.random().toString(36).slice(2) }
     rows.splice(place - 1, 0, entry)
     rows.length = Math.min(limit, rows.length)
@@ -176,6 +194,18 @@
           <div class="actions">${action('reconnect-' + level,'Try again','gold')}${action('solo-' + level,'Practice')}</div>`)
       }
     }
+    // After a house pick, leaving the field blank draws a new name for the
+    // next score. The player can still enter a regular nickname at any time.
+    function nicknameField(name, placeholder = 'Public nickname') {
+      const automatic = name === null
+      return `<input name="nickname" autocomplete="off" maxlength="16" autocorrect="off"
+        aria-label="${automatic ? 'Public nickname (leave blank for a house pick)' : 'Public nickname'}"
+        placeholder="${automatic ? 'House pick' : placeholder}" value="${esc(name ?? '')}" ${automatic ? '' : 'required'}>`
+    }
+    function readNickname(form) {
+      const field = form.elements.nickname
+      return !field.required && !field.value.trim() ? { name:null } : checkAlias(field.value)
+    }
     function register(level, completed = false, next = 0) {
       const scoreEmailShown = completed && final?.run.thankYou === true
       signup = { level, completed, scoreEmailShown, next }
@@ -189,7 +219,7 @@
       dialog('join', heading, title, `
         <p class="challenge${offer ? ' tee-offer' : ''}">${icon(offer ? 'tee' : 'trophy')}<span>${challengeLine(challenge)}</span></p>
         <form id="player-form" autocomplete="on">
-          ${combined ? `<label>Public nickname<input name="nickname" autocomplete="off" placeholder="Nickname" maxlength="16" required autocorrect="off" value="${esc(final.name)}"></label>` : ''}
+          ${combined ? `<label>Public nickname${nicknameField(final.name, 'Nickname')}</label>` : ''}
           <label>${combined ? 'Name (private)' : 'Name'}<input name="name" autocomplete="name" placeholder="Your name" maxlength="90" required></label>
           <label>${scoreEmailShown ? 'Email for your score receipt' : 'Email'}<input name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required></label>
           <label>Phone<input name="phone" type="tel" autocomplete="tel" placeholder="(850) 555-0123" maxlength="26" required></label>
@@ -226,7 +256,7 @@
       const data = Object.fromEntries(new FormData(form))
       const combined = signup.completed && house.verifiedJoin
       if (combined) {
-        const { name, error } = checkAlias(data.nickname)
+        const { name, error } = readNickname(form)
         if (error) return problem(form, error)
         final.name = name
         delete data.nickname
@@ -404,7 +434,7 @@
     }
 
     function completed(run) {
-      final = { run, rows:null, entry:null, loading:false, error:'', name:session?.alias || '',
+      final = { run, rows:null, entry:null, loading:false, error:'', name:session?.alias === undefined ? '' : session.alias,
         saving:false, registered:false, nextOnSave:0, clubCode:'' }
     }
     async function checkPosition() {
@@ -470,8 +500,7 @@
       block.innerHTML = badge + (qualifies ? `<p class="prize-callout">${clubOffer(challenge,level,tips)}</p>` : '') + `
         <form id="nickname">
           <div class="name-entry">
-            <input name="nickname" autocomplete="off" aria-label="Public nickname" maxlength="16"
-              placeholder="Public nickname" value="${esc(name)}" autocorrect="off" required>
+            ${nicknameField(name)}
             <button type="submit" class="key">${qualifies ? 'Join' : 'Save'}</button>
           </div>
           <p class="problem" role="alert" hidden></p>
@@ -480,7 +509,8 @@
     async function saveScore(result) {
       const { ticket, moves, ticks, shift } = result.run
       const name = result.name
-      const reply = ticket ? await api('score', { ticket, moves, ticks, player:session?.player, name })
+      const reply = ticket ? await api('score', { ticket, moves, ticks, player:session?.player, name,
+        ...(name === null ? { housePick:true } : {}) })
         : localSubmit(name, shift)
       if (result !== final) return
       if (reply.challenge) challenge = reply.challenge
@@ -489,13 +519,16 @@
       result.rows = reply.rows
       result.error = ''
       result.registered = false
-      if (session && reply.entry) session.alias = name
+      if (reply.entry) {
+        result.name = reply.entry.name
+        if (session) session.alias = name === reply.entry.name ? name : null
+      }
       if (ticket) lastBoards.set(shift.level, { rows:reply.rows, at:Date.now() })
     }
     async function submitName(form) {
       const result = final
       if (!result || result.entry || result.saving) return
-      const { name, error } = checkAlias(form.elements.nickname.value)
+      const { name, error } = readNickname(form)
       if (error) return problem(form, error)
       result.name = name
       result.saving = true

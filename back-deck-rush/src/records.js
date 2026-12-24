@@ -29,20 +29,51 @@
     return position <= limit ? position : 0
   }
 
-  // Basic feedback even when the game is opened directly from disk. The
-  // shared board also runs a more comprehensive filter before accepting a name.
+  // Every house name fits the same field as a player's own nickname.
+  const houseNames = Object.freeze([
+    // Rock & roll
+    'Fleetwood Snack', 'Bread Zeppelin', 'Buns N’ Roses', 'Sgt Pepper Jack', 'Tom Petty Melt',
+    'Bun Jovi', 'Gravy Van Halen', 'Cheddar Vedder', 'Rolling Scones', 'Deli Parton',
+    'Brew Fighters', 'Rye of the Tiger', 'Gouda Vibrations', 'Alice in Grains', 'Stairway to Ham',
+    'Pearl Jamwich', 'Phil Coleslaw', 'Goatley Crue', 'The Grateful Fed', 'ZZ Tots',
+    'David Bowtie', 'Smashing Yams', 'Tears for Beers', 'Counting Crumbs', 'Bat Out of Deli',
+    'The Whoopie Pie', 'Lynyrd Skillet', 'Talking Breads', 'Deep Pickle', 'Beach Buns',
+    'Black Sabbaaath', 'Rage Against Rye', 'Comfortably Bun', 'Muenster Mash', 'Bruce Springroll',
+    'Pat Benatart', 'Sweet Home Deli', 'Fortunate Bun', 'Almond Brothers', 'Pretzel Logic',
+    // Movie night
+    'The Big Chewski', 'Goatbusters', 'The Dude Abides', 'Marty McFries', 'Princess Brine',
+    'Vote for Queso', 'Jurassic Pork', 'Use the Fork', 'Ferris Brewler', 'Back to the Brew',
+    'As You Dish', 'Darth Tater', 'Lord of the Dips', 'Grill Bill', 'Caddy Snack',
+    'Pulp Kitchen', 'The Bunfather', 'Scone Alone', 'Pretty in Pickle', 'Need Bigger Goat',
+    'Raiders of Rye', 'ET Phone Scone', 'Ground Beef Day', 'The Brewman Show', 'Holy Grail Ale',
+    'Knights Who Sip', 'Glazed n Amused', 'Indiana Scones', 'Spinal Taproom', 'Pie Hard',
+    'Space Buns', 'Sixteen Pickles', 'The Mealtrix', 'Wayne’s Swirl', 'Brew Brothers',
+    // Goat Lips regulars
+    'Sir Dips a Lot', 'Mason Jar Star', 'Polite Pelican', 'Muffuletta Muse', 'Tip Jar Tenor',
+    'Open Mic Muffin', 'Hooves of Gold', 'Queso Crooner', 'Napkin Ninja', 'Bayou Banjo',
+    'I Call My Mom', 'Holds the Door', 'Sweet Tea Solo', 'Please N Cheese', 'Baa Baa Barista',
+    'Mayor of Snacks', 'Pcola Pickle', 'Nana’s Roadie', 'Table for Ewe', 'Encore Elf',
+    'Says Thank You', 'Cream Ale Choir', 'Coaster Captain', 'Goat Hugger', 'Pot Roast Poet',
+  ])
+
+  const compact = value => value.replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1')
+  // Collapse repeated letters, accents, separators and common digit spellings.
+  // Match the phrase together so names like "Pirate Booty" are still fine.
+  const unsuitable = /bot[yi]eat(?:er|a|r)|fuc?k|phuc?k|shit|bitch|cunt|pusy|dickhead|ashole|nig[ae]|fagot|whore|^badas$/
+  const lookalikes = { 0:'o', 1:'i', 3:'e', 4:'a', 5:'s', 7:'t', 8:'b', '$':'s', '!':'i' }
+
+  // A null name asks the house to pick one. Malformed entries and contact
+  // information still need to be fixed before submitting a score.
   function checkAlias(input) {
     const name = text(input)
-    if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ’'_-]{0,15}$/u.test(name) || !/\p{L}/u.test(name) ||
-        name.replace(/\D/g, '').length > 4) {
-      return { error: 'Pick a nickname with 1–16 letters, spaces or numbers. Leave out contact details.' }
-    }
-    const flat = name.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '')
-      .replace(/[0134578]/g, digit => ({ 0:'o', 1:'i', 3:'e', 4:'a', 5:'s', 7:'t', 8:'b' })[digit])
-      .replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1')
-    if (/(fuc?k|phuc?k|shit|sh1t|bitch|cunt|pussy|pusy|dickhead|as+hole|nig[ae]|niger|fagot|whore)/.test(flat)) {
-      return { error: 'Keep it friendly. Choose a different nickname.' }
-    }
+    const error = 'Pick a nickname with 1–16 letters, spaces or numbers. Leave out contact details.'
+    if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ’'_.$!-]{0,15}$/u.test(name) || !/\p{L}/u.test(name)) return { error }
+    const letters = name.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '')
+    const decoded = letters.replace(/[0134578$!]/g, ch => lookalikes[ch])
+    // A digit suffix or punctuation used as camouflage is safe to discard.
+    // Only actual player-chosen names need to pass the final display checks.
+    if (unsuitable.test(compact(letters)) || unsuitable.test(compact(decoded))) return { name:null }
+    if (/[.$!]/.test(name) || name.replace(/\D/g, '').length > 4) return { error }
     return { name }
   }
   function registration(data) {
@@ -100,7 +131,7 @@
       return this.shift.pick(item)
     }
   }
-  const api = { shifts, visits, shirtSizes, club, fps, limit, money, validLevel, rank, checkAlias,
+  const api = { shifts, visits, shirtSizes, club, fps, limit, money, validLevel, rank, checkAlias, houseNames,
     registrationNotice, emailPreference, registration, RecordedShift }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   else root.GoatRecords = api

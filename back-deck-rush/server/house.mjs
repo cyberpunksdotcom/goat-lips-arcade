@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { randomBytes, createCipheriv, createDecipheriv, createHash, hkdfSync } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { GameError, opaque, screenName, tickets, verifyRun } from './rules.mjs'
+import { GameError, opaque, scoreNickname, tickets, verifyRun } from './rules.mjs'
 import rules from '../src/records.js'
 
 // A server-side key is never included in the game assets, SQLite or an export.
@@ -155,7 +155,7 @@ export function openHouse({ directory, key, now = Date.now, challenge = defaultC
     if (!db.prepare('SELECT 1 FROM players WHERE id=? AND season=?').get(player,season)) {
       throw new GameError('Please enter your player details again.', 401)
     }
-    const name = screenName(data.name)
+    const nickname = scoreNickname(data, season)
     const find = db.prepare('SELECT public_id, player FROM scores WHERE run_id=?')
     function existing(hit) {
       if (hit.player !== player) throw new GameError('This shift is already on the board.', 409)
@@ -181,8 +181,8 @@ export function openHouse({ directory, key, now = Date.now, challenge = defaultC
       const id = opaque()
       db.prepare(`INSERT INTO scores
         (public_id, run_id, season, player, nickname, level, tips, served, streak, place, distinction, created)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .run(id, proof.run, season, player, name, level, tips, served, streak, place, distinction, now())
+        VALUES (?,?,?,?,${nickname.sql},?,?,?,?,?,?,?)`)
+        .run(id, proof.run, season, player, ...nickname.values, level, tips, served, streak, place, distinction, now())
       if (wins) db.prepare('INSERT INTO winners VALUES (?,?,?,?)').run(season, id, challenge.goal, challenge.prize)
       if (wins || (claimed && record)) {
         db.prepare('INSERT INTO announcements (score,season,kind) VALUES (?,?,?)').run(id, season, distinction)

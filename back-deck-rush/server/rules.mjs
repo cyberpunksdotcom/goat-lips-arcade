@@ -17,10 +17,26 @@ export class GameError extends Error {
 export function screenName(alias) {
   const { name, error } = rules.checkAlias(alias)
   if (error) throw new GameError(error)
-  if (matcher.hasMatch(name) || matcher.hasMatch(name.replace(/[ _’'-]/g, ''))) {
-    throw new GameError('Keep it friendly. Choose a different nickname.')
-  }
+  if (name === null || matcher.hasMatch(name) || matcher.hasMatch(name.replace(/[ _’'-]/g, ''))) return null
   return name
+}
+
+const houseNames = JSON.stringify(rules.houseNames)
+
+// Both score stores run this expression inside the score INSERT. Two players
+// saving at once cannot reserve the same unused name. Once all have appeared
+// in a season, use the one seen longest ago. A ticket retry keeps its row.
+export function scoreNickname(input, season) {
+  const name = input.name === null && input.housePick === true ? null : screenName(input.name)
+  if (name !== null) return { sql:'?', values:[name] }
+  return {
+    sql:`(SELECT choice.value FROM json_each(?) AS choice
+      LEFT JOIN (SELECT nickname, MAX(seq) AS last_used FROM scores
+        WHERE season=? GROUP BY nickname COLLATE NOCASE) AS history
+      ON history.nickname = choice.value COLLATE NOCASE
+      ORDER BY history.last_used ASC, random() LIMIT 1)`,
+    values:[houseNames, season],
+  }
 }
 
 // A signed starting ticket lets the server issue a fresh seed without writing

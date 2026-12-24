@@ -6,6 +6,7 @@ const { shifts, money } = rules
 export function announcement(job, origin) {
   const { entry, prize } = job
   const name = screenName(entry.name)
+  if (name === null) throw new Error('Review the saved nickname before posting.')
   const shift = shifts[entry.level - 1]
   const opener = prize
     ? `${name} was first to hit ${money(prize.goal)} in ${shift} and wins ${prize.prize}!`

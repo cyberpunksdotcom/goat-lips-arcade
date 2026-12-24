@@ -3,12 +3,13 @@ const assert = require('node:assert/strict')
 const { mkdtempSync, readdirSync, readFileSync, rmSync } = require('node:fs')
 const { join } = require('node:path')
 const { tmpdir } = require('node:os')
+const { DatabaseSync } = require('node:sqlite')
 const GoatShift = require('../src/shift.js')
-const { RecordedShift: Round, visits, registration, rank, fps } = require('../src/records.js')
+const { RecordedShift: Round, visits, registration, rank, fps, houseNames, checkAlias } = require('../src/records.js')
 const { openHouse } = require('../server/house.mjs')
-const { deliverOne } = require('../server/facebook.mjs')
+const { announcement, deliverOne } = require('../server/facebook.mjs')
 const { gameServer } = require('../server/http.mjs')
-const { screenName } = require('../server/rules.mjs')
+const { screenName, scoreNickname } = require('../server/rules.mjs')
 
 const contact = { name:'Test Player', phone:'850-555-0123', email:'goat.qa@example.test', visit:1, agree:true }
 const challenge = { id:'test', level:1, goal:7, prize:'a test prize' }
@@ -60,12 +61,60 @@ test('all five familiarity choices, private registration validation and nickname
   for (let visit = 0; visit < 5; visit++) assert.equal(registration({ ...contact,visit }).contact.visit, visit)
   for (const extra of [{ visit:-1 },{ visit:5 },{ visit:'2' },{ email:'hi' },{ name:'' },{ phone:'1234' },{ agree:false }])
     assert.ok(registration({ ...contact, ...extra }).error)
-  for (const name of ['Gulf Blues', "O’Malley", 'Fox 82', 'Jazz Bass', 'Stéphane'])
+  for (const name of ['Gulf Blues', "O’Malley", 'Fox 82', 'Jazz Bass', 'Stéphane', 'Pirate Booty', 'Burger Eater'])
     assert.equal(screenName(name),name)
-  for (const name of ['', '    ', '<b>Pat</b>', 'MyNicknameIsFarTooLong', 'F u C k', 'sh1t','BAD-ASS', 'Z8505550134'])
+  for (const name of [null, '', '    ', '<b>Pat</b>', 'MyNicknameIsFarTooLong', 'Z8505550134', 'pat@demo.com', 'Pat.'])
     assert.throws(() => screenName(name))
+  for (const name of ['F u C k', 'sh1t', 'BAD-ASS', 'BootyEater', 'Booty Eater 5000',
+    'B00ty-E4t3r', 'BOOTIE_EATER', 'Bôoty Eáter', 'BooootyEEaTer', 'Booty5000Eater',
+    'B00ty E4ter 5000', 'Booty.Eater5000', 'Booty Eata5000', 'a$$hole', 'sh!t'])
+    assert.equal(screenName(name),null,name)
+  assert.throws(() => announcement({entry:{name:'sh1t'}},origin), /Review/)
   assert.equal(rank([], 0),0)
   assert.equal(rank(Array(10).fill({tips:5}), 5),0)
+})
+
+test('all 100 house nicknames fit, pass both filters and rotate before repeating', t => {
+  assert.equal(houseNames.length,100)
+  assert.equal(new Set(houseNames.map(name=>name.toLowerCase())).size,100)
+  for (const name of houseNames) {
+    assert.ok(name.length <= 16)
+    assert.equal(checkAlias(name).name,name)
+    assert.equal(screenName(name),name)
+  }
+  const db = new DatabaseSync(':memory:')
+  t.after(()=>db.close())
+  db.exec('CREATE TABLE scores(seq INTEGER PRIMARY KEY, nickname TEXT NOT NULL, season TEXT)')
+  const insert = (name,season) => {
+    const pick = scoreNickname({name},season)
+    return db.prepare(`INSERT INTO scores(nickname,season) VALUES (${pick.sql},?) RETURNING nickname`)
+      .get(...pick.values,season).nickname
+  }
+  const first = houseNames[0].toLowerCase()
+  assert.equal(insert(first,'game'),first)
+  const draws = Array.from({length:99},()=>insert('sh1t','game'))
+  assert.deepEqual(new Set(draws),new Set(houseNames.slice(1)))
+  insert(draws[0],'different season')
+  assert.equal(insert('sh1t','game'),houseNames[0])
+  assert.equal(insert('sh1t','game'),draws[0])
+})
+
+test('the local house saves nicknames per score and uses them in prize announcements', t => {
+  const { house, play } = example(t)
+  try {
+    const run = play(1,3,'Booty Eater')
+    const {entry} = house.submit(run)
+    assert.ok(houseNames.includes(entry.name))
+    assert.equal(entry.tips,run.tips)
+    assert.deepEqual(house.submit(run).entry,entry)
+    const next = house.submit({...play(2,3),name:null,housePick:true}).entry
+    assert.ok(houseNames.includes(next.name))
+    assert.notEqual(next.name,entry.name)
+    assert.equal(house.board(1).rows[0].name,entry.name)
+    const post = announcement(house.takePost(),origin)
+    assert.ok(post.message.includes(entry.name))
+    assert.ok(!post.message.includes(run.name))
+  } finally { house.close() }
 })
 
 test('score comes from the seed and inputs for all four shifts, never a client total', t => {
@@ -141,7 +190,7 @@ test('invalid player, incomplete, expired, sped-up or altered rounds never get p
     assert.throws(() => house.submit(tooFast),/verified/)
     const data = play(1,5)
     for (const patch of [{player:''}, {ticket:'x'+data.ticket}, {ticks:1}, {ticks:3000}, {moves:[[1,0]]},
-      {moves:[[0,6]]}, {moves:[]}, {name:'sh1t'}]) {
+      {moves:[[0,6]]}, {moves:[]}, {name:'<tag>'}, {name:null}]) {
       assert.throws(() => house.submit({ ...data,...patch }))
     }
     go(86400001)

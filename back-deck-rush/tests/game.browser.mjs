@@ -378,14 +378,43 @@ test('phone, tablet, laptop and wide screens keep controls apart and on screen',
 })
 
 
+test('device scores get distinct, persistent house picks for both old and new nicknames', async t => {
+  const page = await open(t,{file:bundle,virtual:true,touch:true,viewport:{width:390,height:844}})
+  const scores = () => page.evaluate(()=>JSON.parse(localStorage.getItem('goat-lips.top-ten.v1')))
+  await page.evaluate(()=>{
+    const old = ['Booty Eater','BootyEater','Sweet Pea'].map((name,i)=>({
+      name,level:1,tips:150-i,served:15,streak:8,place:i+1,id:'old'+i,
+    }))
+    localStorage.setItem('goat-lips.top-ten.v1',JSON.stringify(old))
+  })
+  await page.tap('#start')
+  await page.tap('.suggest')
+  await advance(page,45000)
+  await page.fill('#nickname input','Booty Eater5000')
+  await page.tap('#nickname button')
+  const entries = await scores()
+  assert.equal(entries.length,4)
+  assert.equal(entries[2].name,'Sweet Pea')
+  assert.deepEqual(entries.slice(0,3).map(r=>r.tips),[150,149,148])
+  assert.equal(new Set(entries.map(r=>r.name)).size,4)
+  const pool = await page.evaluate(()=>GoatRecords.houseNames)
+  for(const i of [0,1,3]) assert.ok(pool.includes(entries[i].name))
+  assert.ok((await page.innerText('.saved-place')).includes(entries[3].name))
+  await page.reload()
+  await page.tap('#scores')
+  await page.waitForSelector('.score-row')
+  assert.deepEqual(await page.locator('.score-row .alias').allTextContents(),entries.map(r=>r.name))
+  assert.deepEqual(await scores(),entries)
+})
+
 test('portable scoreboard stays on this device, permits nicknames and saves the poster offline', async t => {
   const page = await open(t, { file:bundle, virtual:true, touch:true, viewport:{width:390,height:844} })
   await page.tap('#start')
   await page.tap('.suggest')
   await advance(page,45000)
-  await page.fill('#nickname input','sh1t')
+  await page.fill('#nickname input','<tag>')
   await page.tap('#nickname button')
-  assert.match(await page.locator('#nickname .problem').textContent(), /friendly/)
+  assert.match(await page.locator('#nickname .problem').textContent(), /Pick a nickname/)
   await page.fill('#nickname input','Mic Fan')
   await page.keyboard.press('Enter')
   assert.equal(await page.locator('.saved-place p').textContent(),'#1 · Mic Fan · On this device')
@@ -535,7 +564,8 @@ async function arcade(t) {
       if (path === '/api/player') return Response.json({ player:'fake-player' })
       if (path !== '/api/score') throw new TypeError('Unexpected request')
       if (fake.dropScore) { fake.dropScore = false; throw new TypeError('Lost reply') }
-      const entry = { id:'own', name:data.name, level:1, tips:630, served:34,
+      const name = data.name === null && data.housePick ? GoatRecords.houseNames[Number(data.ticket.slice(-1))-1] : data.name
+      const entry = { id:'own', name, level:1, tips:630, served:34,
         place:fake.full ? 11 : 1, distinction:fake.full ? 'private' : '' }
       return Response.json({ entry, rows:fake.full ? rows : [entry], challenge })
     }
@@ -553,8 +583,8 @@ async function serveShift(page) {
   assert.ok(await page.isVisible('.results'))
   assert.equal(await page.locator('#player-form').count(),0)
 }
-async function fillRegistration(page) {
-  await page.fill('[name=nickname]', 'Bay Fan')
+async function fillRegistration(page,nickname='Bay Fan') {
+  await page.fill('[name=nickname]',nickname)
   await page.fill('[name=name]', 'Private Guest')
   await page.fill('[name=email]', 'example@example.test')
   await page.fill('[name=phone]', '8505550154')
@@ -562,6 +592,38 @@ async function fillRegistration(page) {
   await page.uncheck('[name=emailUpdates]')
   await page.tap('#player-form button')
 }
+
+test('house picks survive a lost save reply and rotate between shifts until the player chooses a clean name', async t=>{
+  const page = await arcade(t)
+  await page.evaluate(()=>{ fake.full=false; fake.dropScore=true })
+  await page.tap('#start')
+  await serveShift(page)
+  await page.tap('[data-action=join-score]')
+  await fillRegistration(page,'Booty Eater5000')
+  await page.waitForSelector('#nickname .problem')
+  assert.equal(await page.inputValue('#nickname input'),'')
+  assert.equal(await page.getAttribute('#nickname input','placeholder'),'House pick')
+  await page.tap('#nickname button')
+  await page.waitForSelector('.saved-place')
+  assert.match(await page.innerText('.saved-place'),/Fleetwood Snack/)
+  await page.tap('[data-action=level-2]')
+  await serveShift(page)
+  assert.equal(await page.inputValue('#nickname input'),'')
+  await page.tap('#nickname button')
+  await page.waitForSelector('.saved-place')
+  assert.match(await page.innerText('.saved-place'),/Bread Zeppelin/)
+  await page.tap('[data-action=level-3]')
+  await serveShift(page)
+  await page.fill('#nickname input','Bay Fan')
+  await page.tap('#nickname button')
+  await page.waitForSelector('.saved-place')
+  assert.match(await page.innerText('.saved-place'),/Bay Fan/)
+  const posts=await page.evaluate(()=>fake.posts)
+  assert.equal(posts.filter(p=>p.path==='/api/player').length,1)
+  assert.doesNotMatch(JSON.stringify(posts),/booty/i)
+  assert.deepEqual(posts.filter(p=>p.path==='/api/score').map(p=>[p.data.name,!!p.data.housePick]),
+    [[null,true],[null,true],[null,true],['Bay Fan',false]])
+})
 
 test('the Top 10 recovers from dropped reads, keeps known scores and retries on reconnect', async t=>{
   const page = await arcade(t)

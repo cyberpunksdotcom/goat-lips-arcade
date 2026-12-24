@@ -8,7 +8,7 @@ const url='http://127.0.0.1:4327/'
 const deviceKey='goat-lips.top-ten.v1'
 const privateName='Test Customer'
 const email='goat.qa@example.test'
-const alias='Mic Fan'
+const typed='Booty Eater5000'
 const noPrivate = /Test Customer|goat\.qa@example\.test|850 555 0142|\(850\) 555-0142|I’ve been before|4XL|GL600-/
 
 test('portrait game saves exactly once, keeps private data off the board and restores older device scores',async t=>{
@@ -60,11 +60,11 @@ test('portrait game saves exactly once, keeps private data off the board and res
   assert.equal(await page.locator('#entry-note').count(),0)
   if (process.env.GOAT_MAIL_MOCK==='1') assert.equal(await page.getByLabel('Email for your score receipt').count(),1)
   await preference.uncheck()
-  await page.fill('[name=nickname]','sh1t')
+  await page.fill('[name=nickname]','<tag>')
   await page.tap('#player-form button')
-  assert.match(await page.innerText('#player-form .problem'),/friendly/)
+  assert.match(await page.innerText('#player-form .problem'),/Pick a nickname/)
   assert.equal(await preference.isChecked(),false)
-  await page.fill('[name=nickname]',alias)
+  await page.fill('[name=nickname]',typed)
   let saved
   // Simulate loss of the first successful reply after the database has committed.
   await page.route('**/api/score',async route=>{
@@ -82,14 +82,18 @@ test('portrait game saves exactly once, keeps private data off the board and res
   await page.tap('#nickname button')
   await page.waitForSelector('.saved-place')
   assert.ok(saved.entry.tips>0)
-  assert.equal(saved.entry.name,alias)
+  const alias=saved.entry.name
+  assert.ok((await page.evaluate(()=>GoatRecords.houseNames)).includes(alias))
+  assert.ok((await page.innerText('.saved-place')).includes(alias))
+  assert.doesNotMatch(JSON.stringify(saved),/booty/i)
   await page.tap('[data-action=share-score]')
   await page.waitForSelector('.poster-frame img:visible')
   const cardLink=new URL(await page.getAttribute('.share-card .facebook','href'))
   assert.equal(cardLink.searchParams.get('u'),url+'?score='+saved.entry.id)
   const landing=await page.request.get(cardLink.searchParams.get('u'))
   const tagged=await landing.text()
-  assert.match(tagged,/Mic Fan earned/)
+  assert.ok(tagged.includes(alias+' earned'))
+  assert.doesNotMatch(tagged,/booty/i)
   assert.match(tagged,/property="og:image"/)
   assert.doesNotMatch(tagged,noPrivate)
   const html = await page.evaluate(async()=>{

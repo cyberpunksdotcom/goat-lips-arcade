@@ -2,7 +2,7 @@
 import { createHmac, createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import rules from './records.cjs'
-import { GameError, screenName, tickets, verifyRun, opaque } from './rules.mjs'
+import { GameError, scoreNickname, tickets, verifyRun, opaque } from './rules.mjs'
 import { canSend, receiptNotice, sendReceipt, sendSignupAlert } from './thanks.mjs'
 
 // Keep the running public board and its original signed tickets. Only new,
@@ -130,7 +130,7 @@ export async function submit(env,input) {
   const invalid = () => new GameError('Please enter your player details again.',401)
   if (typeof input.player!=='string' || !/^[a-zA-Z0-9_-]{24}$/.test(input.player)) throw invalid()
   const player = keys.playerId(input.player)
-  const name = screenName(input.name)
+  const nickname = scoreNickname(input,season)
   const {level,tips,served,streak,stars} = verifyRun(proof,input)
   const personal = passedOpenMic(proof,stars) && input.player===registrationToken(keys,proof.run)
   const id = opaque(), now = Date.now()
@@ -141,7 +141,7 @@ export async function submit(env,input) {
   // inserts at most one score per ticket and preserves the earliest tied finish.
   const insert = db.prepare(`
    INSERT INTO scores(public_id,run_id,season,player,nickname,level,tips,served,streak,place,distinction,created,club,club_code)
-   SELECT ?,?,?,?,?,?,?,?,?, place,
+   SELECT ?,?,?,?,${nickname.sql},?,?,?,?, place,
      CASE WHEN place>10 AND ?=1 THEN 'private'
        WHEN active AND ?=1 AND NOT EXISTS (SELECT 1 FROM awards WHERE season=?) THEN 'prize'
        WHEN place=1 AND EXISTS (SELECT 1 FROM scores WHERE season=? AND level=?) THEN 'record'
@@ -149,7 +149,7 @@ export async function submit(env,input) {
    FROM (SELECT COUNT(*)+1 AS place, (?=1 AND ${isOpen}) AS active FROM
      scores WHERE season=? AND level=? AND distinction<>'private' AND tips>=?)
    WHERE (place<=10 OR (active AND ?=1) OR ?=1) AND EXISTS(SELECT 1 FROM players WHERE id=? AND season=?)
-   ON CONFLICT(run_id) DO NOTHING`).bind(id,proof.run,season,player,name,level,tips,served,streak,
+   ON CONFLICT(run_id) DO NOTHING`).bind(id,proof.run,season,player,...nickname.values,level,tips,served,streak,
       Number(personal),eligible,challenge.id,season,level,now,challenge.id,code,Number(encore),challenge.id,now,
       season,level,tips,eligible,Number(personal),player,season)
   const statements = [insert]

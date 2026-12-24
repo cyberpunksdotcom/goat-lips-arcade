@@ -271,6 +271,31 @@ test('a retry, tied tenth place and four separate boards use only verified total
   assert.equal(data.prepare('SELECT COUNT(*) as n FROM awards').get().n,0)
   assert.equal(data.prepare('SELECT COUNT(*) as n FROM announcements').get().n,0)
 })
+test('house picks follow the score across retries, boards, share links and the desk',async t=>{
+  const {data,env,run}=practice(t)
+  const {player}=await register(env,{...info,...run(),name:info.name})
+  const names=[]
+  for (const [index,fields] of [{name:'BootyEater'}, {name:'Booty Eater 5000'},
+    {name:'BAD-ASS'}, {name:null,housePick:true}].entries()) {
+    const round={...run(player,index+1,3),...fields}
+    const [saved,retry]=await Promise.all([submit(env,round),submit(env,round)])
+    const {entry}=saved
+    assert.deepEqual(retry.entry,entry)
+    assert.ok(rules.houseNames.includes(entry.name))
+    assert.ok(!names.includes(entry.name))
+    names.push(entry.name)
+    assert.equal((await board(env,index+1)).rows[0].name,entry.name)
+    assert.equal((await sharedEntry(env,entry.id)).name,entry.name)
+    assert.equal((await submit(env,{...round,name:'Second Try'})).entry.name,entry.name)
+  }
+  const clean=await submit(env,{...run(player),name:'Gulf Blues',housePick:true})
+  assert.equal(clean.entry.name,'Gulf Blues')
+  const [contact]=(await registrationPage(env)).registrations
+  assert.equal(contact.name,info.name)
+  assert.equal(contact.email,info.email)
+  assert.deepEqual(contact.scores.map(s=>s.alias),[...names,'Gulf Blues'])
+  assert.deepEqual(data.prepare('SELECT nickname FROM scores ORDER BY seq').all().map(r=>r.nickname),[...names,'Gulf Blues'])
+})
 test('registration needs permission, remains encrypted and is absent from scores',async t=>{
   const {data,env,run}=practice(t)
   await assert.rejects(register(env,{...info,agree:false}))
@@ -280,7 +305,8 @@ test('registration needs permission, remains encrypted and is absent from scores
   assert.equal((await register(env,completed)).player,player)
   assert.equal(data.prepare('SELECT COUNT(*) as n FROM players').get().n,1)
   const round=run(player)
-  await assert.rejects(submit(env,{...round,name:'sh1t'}))
+  await assert.rejects(submit(env,{...round,name:'<tag>'}))
+  await assert.rejects(submit(env,{...round,name:null}))
   await assert.rejects(submit(env,{...round,ticket:'abc'}))
   await assert.rejects(submit(env,{...round,player:'fake'}))
   await assert.rejects(submit(env,{...round,ticks:20}))
